@@ -266,3 +266,17 @@ def test_tuner_helper_change_invalidates_real_identity_and_unqualified_profile(
     )
     with pytest.raises(ValueError, match="not qualified"):
         external.identity()
+
+
+def test_extracted_plan_recovery_remains_in_assembly_identity(monkeypatch):
+    """Recovery previously lived in hashed hyperparam_tuning.py; retain coverage."""
+    helper = Path(providers.__file__).resolve().parents[1] / "agent/schemas/plan_recovery.py"
+    original_read = Path.read_bytes
+    before = providers.estimation_assembly_digest()
+
+    def changed_read(path):
+        content = original_read(path)
+        return content + b"\n# changed recovery semantics\n" if path == helper else content
+
+    monkeypatch.setattr(Path, "read_bytes", changed_read)
+    assert providers.estimation_assembly_digest() != before

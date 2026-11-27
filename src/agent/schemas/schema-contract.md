@@ -233,3 +233,30 @@ validation details. This lets declaration and HTTP projections identify the refu
 without interpreting message text or repeating schedule rules. No valid launch,
 training defaults or emitted prompt text changes. The schema file participates in
 rendering and estimation assembly identities; its source change updates those hashes.
+
+## Planner workload recovery (issue #1513)
+
+`ExperimentPlan.parse_with_fallback` retains its `(plan, rejected_ordering)` API
+and single-dict-list unwrapping. `schemas/plan_recovery.py` owns bounded recovery:
+only `ValidationError` locations in workload fields are defaulted; experiment
+config failures, unknown root constraints and program exceptions propagate.
+All remaining inputs are revalidated through the original schema, preserving
+alias precedence (`model_config`/`train_config`/`loss_config` before their field
+names) and existing extra-key handling. Invalid nested target elements reset
+`target_files`; if trial target selection then has no targets, only
+`trial_strategy` resets. Formal target selection retains its existing validity.
+The target dependency has error type `target_files_required`. Ordering is a
+coupled proposal: either invalid member or structural failure clears both and
+returns the existing `RejectedOrderingProposal`. Valid ordering survives other
+field failures. Revalidation exposes dependent constraints after field repairs.
+
+Private `_recovered_fields` carries typed authored values and violated error types
+to `ResolutionTracker`; it adds no serialized plan/record fields. The tracker
+restores those authored coordinates and claims `schema_fallback:<error type>`.
+Final events compare against actual resolved execution values, including later
+operator/role changes; a schema claim retains its violated rule through final
+workload projection. Existing record/log/history channels carry these events.
+Missing fields and valid plans retain their existing default/serialization paths;
+archived records are read unchanged. Recovery diagnostics remain bounded and
+exclude raw validation input/context. Source and targeted tests establish offline
+behavior; no real API or GPU execution is implied.

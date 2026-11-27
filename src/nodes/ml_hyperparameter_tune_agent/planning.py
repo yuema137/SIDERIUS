@@ -536,9 +536,9 @@ def prepare_attempt(
     timing_context = response.timing_context
 
     # Validate LLM output into ExperimentPlan (with fallback).
-    # parse_with_fallback also reports an ordering proposal
-    # that the fallback discarded, so a rejected proposal is
-    # recorded rather than looking like agent silence.
+    # Invalid workload fields recover independently. Private recovery metadata
+    # seeds the tracker with authored values before subsequent resolution;
+    # malformed ordering also retains the existing rejected-proposal receipt.
     plan, rejected_ordering = ExperimentPlan.parse_with_fallback(decision)
 
     # Lane D / F15 — see `provenance.py`; `plan.hypothesis` goes stale here.
