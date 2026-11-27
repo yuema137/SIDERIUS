@@ -245,6 +245,19 @@ Explicit generated-code directories remain supported for orchestrators. The refe
   The DECLARATION selects the form; the task's `ModelIOContract` supplies the facts inside it. A `classifier` declaration under a task that declares no class alphabet fails closed rather than guessing a cardinality.
 
   Derived once by `_render_output_contract` and used in three places, which must stay in step: the emitted `PLUGIN_OUTPUT_TYPE` constant and forward-contract comment, the generated `test_forward_shape` (which reads `PLUGIN_OUTPUT_TYPE` and uses `model_output_geometry` for explicit contracts), and `_smoke_test_plugin`. An architecture that fails the shape its own declaration requires fails the smoke test and triggers a repair. The default is a legacy read; a production proposal always sets `output_type` explicitly.
+- **Template input validation** (#1361). Before bridge calls or filesystem effects,
+  `ImplementorInput.validate_for_implementation` resolves the shared typed
+  `agent.schemas.implementation_template_config` projection. `_assemble_plugin`
+  consumes that projection, and `_declared_segmentation_size` delegates to it.
+  Model-section key presence wins over the legacy training segmentation alias
+  or training batch, including model segmentation null suppressing the alias.
+  Segmentation is strict positive int or absent/null; batch is a positive int
+  with numeric string/integral-float coercion and boolean/null refusal, default
+  1 when omitted. No template batch upper cap is invented. Proposal structural
+  repair uses the same owner. Baseline serialization is unchanged. Registered
+  reuse skips generated batch/legacy alias checks and keeps registered-schema
+  ownership; existing model segmentation validation remains global.
+
 - **Segmentation size is declared, never invented** (C12-P / F-12e-G1). `_assemble_plugin` does not *consume* a `segmentation_size` — it *writes a declaration* into the generated class. It therefore emits one of exactly two lines:
 
   | baseline `model_config` / `train_config` | emitted into `PLUGIN_TEMPLATE` |
