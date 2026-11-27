@@ -17,11 +17,19 @@ from tools.candidate_operations import read_operation, submit_operation
 from tools.candidate_operations.models import OperationFailure
 from tools.candidate_operations.process import environment
 from tools.candidate_operations.read import releasable
+from tools.candidate_operations.store import load_record
 
 
 @pytest.fixture
-def topology(admitted, tmp_path):
+def topology(admitted, tmp_path, request):
     config, submission, _ = admitted
+    submission = submission.model_copy(
+        update={
+            "request": submission.request.model_copy(
+                update={"run_seed": getattr(request, "param", None)}
+            )
+        }
+    )
     config_path = tmp_path / "store.json"
     request_path = tmp_path / "submission.json"
     config_path.write_text(config.model_dump_json())
@@ -34,8 +42,11 @@ from tools.candidate_operations import child
 from tools.candidate_operations.submit import capture_inputs
 from tools.candidate_prepare.models import PreparationControl, CandidatePreparationReceipt
 from tools.candidate_prepare.launch import publish
+from core.seeding import admitted_run_seed
 
-def prepare(request, *, invocation_id):
+def prepare(request, *, invocation_id, run_seed):
+    assert run_seed is not None
+    seed = admitted_run_seed(request.run_seed, run_seed)
     root = Path(request.output_dir).parent
     with (root / 'calls').open('a') as stream:
         stream.write('called\\n')
@@ -50,7 +61,8 @@ def prepare(request, *, invocation_id):
     publish(control / 'request.json', saved)
     receipt = CandidatePreparationReceipt(preparation_id=saved.preparation_id, status='prepared',
         output_dir=request.output_dir, request_path=str(control / 'request.json'),
-        log_path=str(control / 'worker.log'), source_observations=sources)
+        log_path=str(control / 'worker.log'), source_observations=sources,
+        run_seed=seed.value, run_seed_source=seed.source)
     (control / 'worker.log').write_text('fixture completed\\n')
     publish(control / 'receipt.json', receipt)
     return receipt
@@ -104,7 +116,11 @@ def wait_for(predicate, timeout=10):
     raise AssertionError("bounded process checkpoint was not reached")
 
 
-@pytest.mark.parametrize("mode", ["normal", "crash", "hold", "no_completion"])
+@pytest.mark.parametrize(
+    ("mode", "topology"),
+    [("normal", 0), ("crash", None), ("hold", 2026), ("no_completion", None)],
+    indirect=["topology"],
+)
 def test_submitter_exit_and_crash_do_not_replay_or_kill_operation(topology, mode):
     """Real child session survives caller exit/TERM and receipt precedes completion."""
     config, submission, argv = topology
@@ -134,7 +150,16 @@ def test_submitter_exit_and_crash_do_not_replay_or_kill_operation(topology, mode
     wait_for(lambda: releasable(config, submission.request_id))
     result = read_operation(config, submission.request_id)
     assert result.state == "completed" and result.receipt.status == "prepared"
+    seed = load_record(config, submission.request_id).run_seed
+    assert seed is not None
+    assert result.run_seed == seed
+    assert result.receipt.run_seed == seed.value
+    assert result.receipt.run_seed_source == seed.source
+    assert seed.source == ("generated" if submission.request.run_seed is None else "operator")
+    if submission.request.run_seed is not None:
+        assert seed.value == submission.request.run_seed
     assert submit_operation(config, submission, launch_environment={}).observation == "existing"
+    assert load_record(config, submission.request_id).run_seed == seed
     assert (Path(submission.request.output_dir).parent / "calls").read_text() == "called\n"
 
 
@@ -163,16 +188,24 @@ def test_concurrent_submitters_dispatch_once_and_busy_rejects(topology):
     assert (Path(submission.request.output_dir).parent / "calls").read_text() == "called\n"
 
 
-def test_killed_operation_is_unknown_and_never_relaunched(topology):
+def test_killed_operation_is_failed_without_receipt_and_never_relaunched(topology):
     config, submission, argv = topology
     subprocess.run(
         [*argv, "normal"], env=environment((), {}), capture_output=True, timeout=5, check=True
     )
     marker = Path(config.state_root) / "operations" / str(submission.request_id) / "process.json"
     wait_for(marker.exists)
+    # process.json precedes dispatch; kill only after the native workload entered.
+    wait_for((Path(submission.request.output_dir).parent / "calls").exists)
     identity = json.loads(marker.read_text())
     os.kill(identity["pid"], signal.SIGTERM)
     wait_for(lambda: read_operation(config, submission.request_id).process.status == "exited")
-    assert read_operation(config, submission.request_id).state == "unknown"
-    assert not releasable(config, submission.request_id)
+    wait_for(lambda: read_operation(config, submission.request_id).state == "operation_failed")
+    result = read_operation(config, submission.request_id)
+    assert result.reason == "operation_process_exited"
+    assert result.receipt is None
+    assert not (marker.parent / "completion.json").exists()
+    assert not (Path(submission.request.output_dir) / "preparation" / "receipt.json").exists()
+    assert releasable(config, submission.request_id)
     assert submit_operation(config, submission, launch_environment={}).observation == "existing"
+    assert (Path(submission.request.output_dir).parent / "calls").read_text() == "called\n"
