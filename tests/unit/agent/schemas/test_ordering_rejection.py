@@ -147,23 +147,19 @@ def test_reason_names_the_ordering_when_the_ordering_is_the_defect():
     assert "meaningful only for sequential" in rejected.reason
 
 
-def test_reason_says_dropped_when_another_field_is_the_defect():
-    """A well-formed ordering discarded because trial_portion was invalid must
-    not be reported as an ordering defect."""
-    _plan, rejected = ExperimentPlan.parse_with_fallback(
+def test_valid_ordering_survives_when_another_field_is_the_defect():
+    """Issue 1513: independent field recovery must preserve usable ordering."""
+    plan, rejected = ExperimentPlan.parse_with_fallback(
         {
             "model_type": "wavenet",
             "order_strategy": "sequential",
-            "file_order": PERMUTATION,  # perfectly valid
-            "trial_portion": 5.0,  # out of range — this is the real failure
+            "file_order": PERMUTATION,
+            "trial_portion": 5.0,
         }
     )
-    assert rejected is not None
-    assert "well-formed but was discarded" in rejected.reason
-    assert "the ordering proposal itself was invalid" not in rejected.reason
-    # The valid proposal is preserved verbatim for the record.
-    assert rejected.strategy == "sequential"
-    assert rejected.file_order == PERMUTATION
+    assert rejected is None
+    assert plan.order_strategy == "sequential"
+    assert plan.file_order == PERMUTATION
 
 
 def test_no_ordering_proposal_means_no_rejection_to_report():

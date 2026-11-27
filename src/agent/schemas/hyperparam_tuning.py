@@ -19,8 +19,8 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    PrivateAttr,
     StrictBool,
-    ValidationError,
     field_validator,
     model_validator,
 )
@@ -40,13 +40,13 @@ from agent.schemas.model_io_contract import TensorContract
 from agent.schemas.model_probe import ModelProbeContext
 from agent.schemas.ordering import (
     OrderingObservation,
-    OrderingValidationError,
     OrderStrategy,
     RejectedOrderingProposal,
     resolve_ordering,
     validate_ordering_shape,
 )
 from agent.schemas.parameter_rules import InactiveParameterRule, ParameterRules
+from agent.schemas.plan_recovery import RecoveredPlanField, recover_plan
 from agent.schemas.preflight import StaticPreflightEvidence
 from agent.schemas.score_table import ScoreComparisonTable
 from agent.schemas.storage import LocalStorageConfig, StorageConfig
@@ -1308,6 +1308,8 @@ class ExperimentPlan(BaseModel):
 
     model_config = ConfigDict(populate_by_name=True)
 
+    _recovered_fields: tuple[RecoveredPlanField, ...] = PrivateAttr(default=())
+
     inactive_parameter_rules: tuple[InactiveParameterRule, ...] = Field(
         default=(),
         exclude_if=lambda value: not value,
@@ -1427,8 +1429,9 @@ class ExperimentPlan(BaseModel):
     def _validate_target_files(self):
         """target_files required when using trial target strategy."""
         if self.is_trial and self.trial_strategy == "target" and not self.target_files:
-            raise ValueError(
-                "target_files required when is_trial=True and trial_strategy='target'."
+            raise PydanticCustomError(
+                "target_files_required",
+                "target_files required when is_trial=True and trial_strategy='target'.",
             )
         return self
 
@@ -1460,36 +1463,13 @@ class ExperimentPlan(BaseModel):
     def parse_with_fallback(
         cls, raw: dict[str, Any] | list[Any]
     ) -> tuple[ExperimentPlan, RejectedOrderingProposal | None]:
-        """
-        Validate raw LLM output, reporting any ordering proposal that was lost.
+        """Validate a planner proposal, defaulting only invalid workload fields.
 
-        If the full dict fails validation (e.g. trial_portion=5.0), strip the
-        trial fields and retry — preserving the LLM's experiment design while
-        falling back to safe trial defaults.
-
-        Defensive unwrap: LLMs occasionally emit a single-element list
-        ``[{...}]`` instead of ``{...}`` — the input type therefore admits
-        ``list[Any]`` to honestly reflect that runtime contract. Unwrap that
-        case before validation; any other shape raises a clear TypeError.
-
-        Ordering proposals ride this same path: a bad one does not kill the
-        round, which is the established treatment of any invalid LLM trial
-        field. But falling back must never be SILENT — a rejected proposal is
-        materially different from no proposal, and downstream interpretation
-        has to be able to tell them apart. So when the fallback discards an
-        ordering proposal, this method returns it alongside the plan, with a
-        reason that distinguishes the two possible failures:
-
-        - the ordering fields were themselves invalid, or
-        - the ordering was well-formed but was discarded because a DIFFERENT
-          plan field failed validation.
-
-        Reporting the second as the first would blame the agent's ordering for
-        someone else's defect.
-
-        Returns:
-            ``(plan, rejected_ordering)`` — the second element is None when no
-            ordering proposal was lost.
+        Returns the established ``(plan, rejected_ordering)`` pair. A malformed
+        ordering resets its coupled pair; unrelated valid ordering survives.
+        Private recovery metadata seeds final execution provenance without
+        changing plan serialization. Only schema validation failures recover.
+        A single-element list containing a dict is accepted as before.
         """
         if isinstance(raw, list):
             if len(raw) == 1 and isinstance(raw[0], dict):
@@ -1502,80 +1482,22 @@ class ExperimentPlan(BaseModel):
                 )
         if not isinstance(raw, dict):
             raise TypeError(f"ExperimentPlan expected a dict, got {type(raw).__name__}.")
-        try:
-            return cls.model_validate(raw), None
-        except Exception as exc:
-            plan_error = str(exc)
-            # Exclude raw LLM inputs and exception context from the new log line.
-            # Non-validation exceptions can embed arbitrary payloads in their text.
-            plan_error_log = (
-                exc.json(include_input=False, include_context=False, include_url=False)
-                if isinstance(exc, ValidationError)
-                else type(exc).__name__
+        plan, recovered, ordering_error = recover_plan(cls, raw)
+        plan._recovered_fields = recovered
+        rejected = None
+        if ordering_error is not None:
+            strategy = raw.get("order_strategy")
+            file_order = raw.get("file_order")
+            rejected = RejectedOrderingProposal(
+                strategy=strategy if isinstance(strategy, str) else None,
+                file_order=(
+                    file_order
+                    if isinstance(file_order, list) and all(isinstance(i, int) for i in file_order)
+                    else None
+                ),
+                reason=f"the ordering proposal itself was invalid: {ordering_error}",
             )
-            if len(plan_error_log) > 512:
-                plan_error_log = plan_error_log[:509] + "..."
-            # Keep only experiment fields, let trial fields take defaults.
-            # Use alias names (model_config, train_config, loss_config) since
-            # that's what the LLM outputs.
-            _EXPERIMENT_KEYS = {
-                "model_type",
-                "hypothesis",
-                "reasoning",
-                "model_config",
-                "train_config",
-                "loss_config",
-            }
-            safe = {k: v for k, v in raw.items() if k in _EXPERIMENT_KEYS}
-            print(
-                f"[ExperimentPlan] LLM returned invalid trial fields — "
-                f"falling back to defaults. Kept keys: {list(safe.keys())}. "
-                f"Validation error: {plan_error_log}"
-            )
-            rejected = cls._describe_lost_ordering(raw, plan_error)
-            if rejected is not None:
-                print(f"[ExperimentPlan] ordering proposal not applied: {rejected.reason}")
-            return cls.model_validate(safe), rejected
-
-    @staticmethod
-    def _describe_lost_ordering(
-        raw: dict[str, Any], plan_error: str
-    ) -> RejectedOrderingProposal | None:
-        """Report the ordering proposal the fallback discarded, if there was one.
-
-        Distinguishes "your ordering was invalid" from "your ordering was fine
-        but the plan failed elsewhere" by re-validating the ordering fields on
-        their own. Without that split, an unrelated ``trial_portion`` error
-        would be recorded as an ordering defect.
-        """
-        strategy = raw.get("order_strategy")
-        file_order = raw.get("file_order")
-        if strategy is None and file_order is None:
-            return None  # nothing was proposed, so nothing was lost
-
-        try:
-            validate_ordering_shape(strategy, file_order, level="agent proposal")
-        except OrderingValidationError as ordering_exc:
-            reason = f"the ordering proposal itself was invalid: {ordering_exc}"
-        except Exception:
-            # Not even shape-checkable (e.g. a non-list file_order); the plan
-            # error already describes it.
-            reason = f"the ordering proposal was not well-formed: {plan_error}"
-        else:
-            reason = (
-                "the ordering proposal was well-formed but was discarded with "
-                "the other trial fields because the plan failed validation: "
-                f"{plan_error}"
-            )
-        return RejectedOrderingProposal(
-            strategy=strategy if isinstance(strategy, str) else None,
-            file_order=(
-                file_order
-                if isinstance(file_order, list) and all(isinstance(i, int) for i in file_order)
-                else None
-            ),
-            reason=reason,
-        )
+        return plan, rejected
 
 
 # ---------------------------------------------------------------------------

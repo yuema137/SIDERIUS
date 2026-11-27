@@ -2039,7 +2039,13 @@ Its training/validation strategies and fractions, target files, alignment and
 trial status supersede the intermediate plan; explicit ordering proposals use
 the resolved ordering aliases. This projection reads existing resolution
 results and does not repeat policy or ceiling logic. A superseding workload
-change is attributed to `resolved_round_workload`. If it restores the authored
+change is attributed to `resolved_round_workload`, except that a
+`schema_fallback:<validation error type>` claim retains the schema rule that
+rejected the original value. `ExperimentPlan.parse_with_fallback` recovers
+invalid workload fields independently and supplies private authored-value
+metadata to the tracker; valid workload and configuration aliases survive.
+See the [schema recovery contract](../../agent/schemas/schema-contract.md#planner-workload-recovery-issue-1513).
+If final resolution restores the authored
 value, no disagreement is emitted. Neither input is mutated. Generated seeds
 and ordering defaults with no authored proposal are not proposal overrides.
 

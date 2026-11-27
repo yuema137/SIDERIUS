@@ -137,6 +137,12 @@ class ResolutionTracker:
         #: because the first step to move a field away from the authored value
         #: is the one that made the prose wrong.
         self._claims: dict[str, str] = {}
+        # Recovery changed validated values before this tracker existed. Restore
+        # only those authored coordinates; finish still reads final execution.
+        for recovery in getattr(authored_plan, "_recovered_fields", ()):
+            self._authored[recovery.field_path] = repr(recovery.proposed)
+            self._claims[recovery.field_path] = f"schema_fallback:{recovery.rule}"
+
         self._training_batch_fit: TrainingBatchFit | None = None
 
     def record_training_batch_fit(self, plan: Any, receipt: TrainingBatchFit) -> None:
@@ -279,7 +285,8 @@ class ResolutionTracker:
         for name, value in values.items():
             executed = repr(value)
             if final[name] != executed:
-                claims[name] = "resolved_round_workload"
+                if not claims.get(name, "").startswith("schema_fallback:"):
+                    claims[name] = "resolved_round_workload"
                 final[name] = executed
         resolved = self._finish_values(final, claims, extra)
         return ExecutionProvenance(

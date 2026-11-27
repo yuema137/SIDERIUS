@@ -306,3 +306,24 @@ def test_single_file_round_data_volume_wording(tmp_path):
 
 
 pytestmark = pytest.mark.usefixtures("synthetic_run_authorities")
+
+
+def test_schema_recovery_reports_final_formal_eval_without_losing_valid_training(tmp_path):
+    """Recovery defaults must not be misreported as final Formal evaluation."""
+    config, provenance, context, prompt = _only_mode(
+        _run_real_route(
+            tmp_path,
+            authored={"eval_portion": 0.002, "train_portion": 0.02},
+            formal_training_scope_source="agent",
+            formal_eval_portion=0.43,
+        ),
+        "formal",
+    )
+    assert config.train_portion == 0.02
+    assert config.eval_portion == 0.43
+    events = {event.field_path: event for event in provenance.events}
+    assert events["eval_portion"].proposed == "0.002"
+    assert events["eval_portion"].executed == "0.43"
+    assert events["eval_portion"].authority == "schema_fallback:greater_than_equal"
+    assert "-> EXECUTED 0.02" not in prompt
+    assert context["eval_portion"] == 0.43

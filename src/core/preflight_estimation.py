@@ -104,6 +104,7 @@ def estimation_assembly_digest() -> str:
             "nodes/ml_hyperparameter_tune_agent/runtime.py",
             "nodes/ml_hyperparameter_tune_agent/feedback.py",
             "agent/schemas/hyperparam_tuning.py",
+            "agent/schemas/plan_recovery.py",
             "workflows/model_exploration.py",
             "workflows/training_startup.py",
             "workflows/construction_admission.py",

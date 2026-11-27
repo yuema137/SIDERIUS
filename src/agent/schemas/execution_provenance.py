@@ -40,8 +40,8 @@ from __future__ import annotations
 from pydantic import BaseModel, ConfigDict, Field
 
 #: The resolution authorities, in the order they run inside planning. Each is
-#: a step that may overrule the authored plan. The vocabulary is CLOSED so a
-#: renderer can never be handed an unexplained authority name, and
+#: a step that may overrule the authored plan. Schema recovery additionally uses
+#: `schema_fallback:<validation error type>` to retain the violated rule, and
 #: ``unattributed`` is the safety net: it is what the final sweep reports when
 #: a plan field moved without any wrapped step claiming it — i.e. when a
 #: SEVENTH resolution step is added and not registered here.
@@ -67,8 +67,8 @@ KNOWN_AUTHORITIES: frozenset[str] = frozenset(
 )
 
 #: Human sentences for each authority, used by the renderer. Keyed by the same
-#: closed vocabulary so a missing entry is a KeyError at render time rather
-#: than a blank line in an LLM prompt.
+#: registered vocabulary. Schema recovery authorities render their explicit
+#: `schema_fallback:<validation error type>` label through the renderer fallback.
 AUTHORITY_DESCRIPTIONS: dict[str, str] = {
     "operator_plan_overrides": "operator plan_overrides lock",
     "round_mode_override_chain": "round-mode override chain (trial lockout / formal inheritance)",
@@ -113,7 +113,8 @@ class ResolutionEvent(BaseModel):
     authority: str = Field(
         description=(
             "Which resolution step overruled the authored value. One of "
-            "KNOWN_AUTHORITIES; `unattributed` when the final sweep found the "
+            "KNOWN_AUTHORITIES or `schema_fallback:<validation error type>`; "
+            "`unattributed` when the final sweep found the "
             "change but no registered step claimed it."
         )
     )
