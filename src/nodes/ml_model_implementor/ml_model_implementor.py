@@ -41,6 +41,7 @@ from agent.schemas.custom_loss_contract import CustomLossApplicability
 from agent.schemas.custom_loss_target import resolve_custom_loss_target
 from agent.schemas.generated_model_config import non_scalar_defaults
 from agent.schemas.hyperparam_tuning import serialize_expert_advice
+from agent.schemas.implementation_template_config import resolve_implementation_template_config
 from agent.schemas.implementor import ImplementorInput, ImplementorOutput, LossProvenance
 from agent.schemas.model_io_contract import ModelIOContract, TensorContract
 from agent.schemas.model_probe import ModelProbeContext, ModelProbeSetupError
@@ -94,36 +95,8 @@ def _class_name(model_name: str) -> str:
 
 
 def _declared_segmentation_size(baseline_config: dict) -> int | None:
-    """The segmentation size the BASELINE declared, or ``None``.
-
-    C12-P / F-12e-G1. ONE authority for a question three surfaces in this
-    module ask — what the generated class declares, how its own test
-    constructs it, and whether the self-check's rejection is actionable.
-
-    ``None`` is a first-class answer and must stay one: the framework has no
-    vocabulary for a task's geometry, so an undeclared size is an ABSENCE to
-    carry, never a number to invent. Downstream,
-    ``estimator.resolve_model_field`` reads the generated class's declaration
-    and the tuner turns "nothing declares it" back into the task's own named
-    refusal.
-
-    The key is spelled as a STRING LITERAL here and at every other ``.get``
-    site in this module, deliberately and permanently. B11's standing census
-    (``tests/unit/guardrails/test_c12p_b11_segmentation_default_census.py``)
-    matches ``<mapping>.get(<str constant>, <int literal>)`` on the AST; hiding
-    the key behind a module constant would make a returning
-    ``.get(_FIELD, 40000)`` invisible to it — census-blindness shape 1, "the
-    guard names a symbol". A named constant would be tidier and strictly worse.
-
-    The ``train_config`` arm is kept because a proposer baseline is a free-form
-    dict that has carried the key there; note ``TrainConfig`` itself declares
-    no such field, so the pre-repair inner ``.get(..., 40000)`` fallback could
-    only ever produce its literal.
-    """
-    model_cfg = (baseline_config or {}).get("model_config") or {}
-    train_cfg = (baseline_config or {}).get("train_config") or {}
-    declared = model_cfg.get("segmentation_size", train_cfg.get("segmentation_size"))
-    return None if declared is None else int(declared)
+    """Compatibility wrapper around the shared typed template-value owner."""
+    return resolve_implementation_template_config(baseline_config or {}).segmentation_size
 
 
 # Fields provided by the fixed template — LLM must not redefine them,
@@ -1613,8 +1586,7 @@ def _build_loss_repair_prompt(
 
 
 def _assemble_plugin(inp: ImplementorInput, code: dict) -> str:
-    model_cfg = inp.baseline_config.get("model_config", {})
-    train_cfg = inp.baseline_config.get("train_config", {})
+    template = resolve_implementation_template_config(inp.baseline_config)
     # C12-P / F-12e-G1. `_assemble_plugin` does not CONSUME a segmentation
     # size — it WRITES A DECLARATION. A literal here is laundered into the
     # generated class's own default and then read back through
@@ -1627,13 +1599,13 @@ def _assemble_plugin(inp: ImplementorInput, code: dict) -> str:
     # So: DECLARED or ABSENT, never invented. An absent size emits a REQUIRED
     # field — the attribute still exists on the class (`train_engine_sandbox`
     # and `inference_single` read it), but nothing pretends to know its value.
-    seg_size = _declared_segmentation_size(inp.baseline_config)
+    seg_size = template.segmentation_size
     segmentation_size_field = (
-        f"segmentation_size: int = Field(default={int(seg_size)}, ge=1)"
+        f"segmentation_size: int = Field(default={seg_size}, ge=1)"
         if seg_size is not None
         else "segmentation_size: int = Field(ge=1)"  # nothing declared it — do not invent one
     )
-    batch_size = model_cfg.get("batch_size", train_cfg.get("batch_size", 1))
+    batch_size = template.batch_size
     model_cls = _class_name(inp.model_name)
 
     extra_imports = code.get("extra_imports", "").strip()

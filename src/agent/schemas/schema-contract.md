@@ -82,9 +82,21 @@ no hidden contracts, no silent defaults.
 - `ProposalOutput.baseline_config` validates supplied `train_config` through
   `TrainConfig` before the proposer exits structural repair. It forwards normalized
   supplied values without filling omissions or removing extension keys. Null or
-  non-object supplied training sections refuse. Segmentation sizes reject bool
-  before task-specific divisibility validation; absent/null segmentation retains
-  the existing optional-dimension behavior. See the
+  non-object supplied training sections refuse.
+  `implementation_template_config.resolve_implementation_template_config` owns
+  effective generated-template values: model key presence wins over the legacy
+  training-section segmentation alias or training batch; absent batch defaults
+  to 1. Segmentation is a strict positive int or absent/null. Model segmentation
+  null suppresses the alias. Batch uses positive integer numeric coercion
+  (including numeric strings/integral floats), refuses bool/null, and has no
+  generated-template upper cap. Only effective values are checked here; supplied
+  training fields still undergo `TrainConfig` validation independently.
+  Registered `model_name` reuse skips generated batch and train segmentation
+  alias checks; its schema owns those values. The existing model segmentation
+  check still applies on reuse. Proposal admission and implementation execution
+  reuse this typed owner without rewriting serialized model/alias values or
+  filling omissions. Proposal dataset divisibility checks the effective size;
+  absent/null segmentation retains the optional-dimension behavior. See the
   [proposal contract](../../nodes/ml_model_proposal_agent/ml_model_proposal_agent.md)
   for advisory and retry ordering.
 - Record vocabularies (statuses, verdicts as persisted strings) are declared

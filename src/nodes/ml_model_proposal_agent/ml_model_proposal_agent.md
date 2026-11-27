@@ -315,9 +315,18 @@ The constructor accepts `bridge_factory` (test injection — defaults to `LLMBri
   through these consumers. Blocking runtime
   authority belongs to measured evidence via the shared policy (C4/C8);
   structural validation retries (`_MAX_PROPOSING_RETRIES=2`) are unchanged.
-  `ProposalOutput._validate_baseline_segmentation_size` rejects booleans, explicit zero
-  and negative `baseline_config.model_config.segmentation_size` values before
-  `_run_preflight_check` at both parse sites, after parameter-rule resolution.
+  `ProposalOutput._validate_baseline_segmentation_size` uses the shared typed
+  `implementation_template_config` owner before `_run_preflight_check` at both
+  parse sites, after parameter-rule resolution. Model key presence wins over
+  the legacy `train_config.segmentation_size` alias, even when null (no default).
+  Effective segmentation rejects bool, non-int, zero and negatives; dataset
+  divisibility applies to the effective alias value too. Model batch takes
+  precedence over train batch then the existing generic default 1; positive
+  numeric strings/integral floats normalize in the consumption projection,
+  bool/null/malformed values refuse before repair exits. Raw model/alias values
+  and omissions retain their serialization. Populated `model_name` reuse skips
+  generated batch and train alias checks; registered schemas own those values.
+  Model-section segmentation keeps its existing global check.
   `ProposalOutput._validate_supplied_training_config` validates every supplied
   `train_config` object through `TrainConfig`, including `batch_size`, `epochs`,
   `drop_last` and schedule cross-field constraints. The owner's coercion rules
