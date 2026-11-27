@@ -21,6 +21,7 @@ from agent.schemas.hyperparam_tuning import (
     OperatorVramBudgetGb,
     TaskCompositionRef,
 )
+from agent.schemas.implementation_template_config import resolve_implementation_template_config
 from agent.schemas.model_io_contract import ModelIOContract
 from agent.schemas.model_probe import ModelProbeContext
 from agent.schemas.output_types import OutputTypeName
@@ -443,6 +444,7 @@ class ImplementorInput(BaseModel):
             validate_generated_artifact_name(
                 self.storage.local.run_name, field="storage.local.run_name"
             )
+        resolve_implementation_template_config(self.baseline_config)
         validate_implementation_baseline(self.baseline_config)
         validate_generated_artifact_name(self.model_name, field="model_name")
         if self.custom_loss_spec is not None:

@@ -27,6 +27,7 @@ from agent.schemas.hyperparam_tuning import (
     OperatorVramBudgetGb,
     TaskCompositionRef,
 )
+from agent.schemas.implementation_template_config import resolve_implementation_template_config
 from agent.schemas.output_types import OutputTypeName as OutputTypeName
 from agent.schemas.parameter_rules import ParameterRules
 from agent.schemas.prediction_reference import ObservedPredictionReference
@@ -1414,56 +1415,18 @@ class ProposalOutput(RecordModel):
 
     @model_validator(mode="after")
     def _validate_baseline_segmentation_size(self):
-        """Ensure ``baseline_config`` respects the dataset's ``segmentation_size`` rule.
+        """Validate effective template values before proposal repair ends.
 
-        See ``docs/improving_validation_awareness.md`` Phase A.1 — moves the
-        ``psd_segment_length % segmentation_size == 0`` check from deep inside the
-        tuner (``_validate_data_config``) up to the proposer's output gate, so
-        an invalid baseline is rejected before the implementor and tuner are
-        invoked. The proposer node's existing retry loop feeds this error back
-        via ``previous_failures``, giving the LLM one upstream chance to fix it.
-
-        No-ops gracefully when ``baseline_config`` lacks ``model_config`` or the
-        nested ``segmentation_size`` field — some architectures don't have one,
-        and existing tests construct ``ProposalOutput`` with ``baseline_config={}``.
-
-        **The divisibility half of this rule is TIDMAD physics and is SKIPPED,
-        never guessed, for a task that declares no physical geometry.**
-        C12-P / B3. This validator used to read the module-scope ``TIDMAD``
-        singleton, so *every* task had its segmentation legality decided by
-        ``psd_segment_length=10_000_000`` — Pets' own declared
-        ``segmentation_size=144`` was rejected (remainder 64) and DAVIS's 128
-        passed only because ``10**7 == 2**7 * 5**7``. The applicable geometry
-        now comes from :func:`resolve_dataset_profile`, the Regime-A seam
-        whose docstring names Pydantic field validation as its intended
-        consumer — the same migration ``agent/schemas/score_table.py`` already
-        made for its file-index bound.
-
-        Applicability is a MEMBERSHIP TEST
-        (:func:`declares_tidmad_topology`), never ``try: tidmad_topology(...)
-        except ValueError``: that function raises both for ABSENT sections and
-        for sections PRESENT-BUT-MALFORMED, and catching it would silently
-        reclassify a malformed TIDMAD profile as "this task declares none".
-        A malformed TIDMAD topology must still RAISE.
-
-        With the TIDMAD profile bound explicitly,
-        ``tidmad_topology(TIDMAD_PROFILE).dataset`` IS the ``TIDMAD``
-        singleton this code used to read, so the rule and its diagnostic are
-        byte-identical. With nothing bound, profile resolution refuses before
-        this task-owned rule can run. The generic positive-int check above is
-        task-neutral and stays unguarded.
+        The shared typed owner handles generic type/range rules, model-first
+        precedence and the historical training-section segmentation alias.
+        This boundary adds dataset divisibility only when the bound profile
+        declares TIDMAD topology; malformed declared topology still raises.
+        Omitted/null effective segmentation carries no invented geometry.
         """
-        model_cfg = self.baseline_config.get("model_config") if self.baseline_config else None
-        if not isinstance(model_cfg, dict):
-            return self
-        seg = model_cfg.get("segmentation_size")
+        template = resolve_implementation_template_config(self.baseline_config)
+        seg = template.segmentation_size
         if seg is None:
             return self
-        if isinstance(seg, bool) or not isinstance(seg, int) or seg <= 0:
-            raise ValueError(
-                f"baseline_config['model_config']['segmentation_size'] must be a "
-                f"positive int, got {seg!r}."
-            )
         profile = resolve_dataset_profile()
         if not declares_tidmad_topology(profile):
             return self
@@ -1472,7 +1435,7 @@ class ProposalOutput(RecordModel):
         if psd % seg != 0:
             valid = dataset.valid_segmentation_sizes()
             raise ValueError(
-                f"baseline_config['model_config']['segmentation_size'] ({seg}) "
+                f"Effective baseline segmentation_size ({seg}) "
                 f"must exactly divide psd_segment_length ({psd}). "
                 f"Remainder: {psd % seg}. "
                 f"Valid segmentation_size values: {valid}."
