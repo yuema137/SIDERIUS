@@ -63,7 +63,8 @@ def test_interpretation_feedback_loop(
 
     Pseudo mode (default): RecordingLLMBridge returns canned per-model
     summaries and synthesis. Prediction evaluation is deterministic —
-    the outcome is driven entirely by actual_score vs predicted_value.
+    the outcome compares the synthetic actual score and prediction against
+    the observed proposal-time reference.
     Asserts that discoveries are generated and appear in runtime_vocab.
 
     Real mode (--real-api-call): runs against the real Gemini API. Skips

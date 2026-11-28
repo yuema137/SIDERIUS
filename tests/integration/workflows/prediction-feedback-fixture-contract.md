@@ -9,7 +9,7 @@ proposer prompt assertions remain. The original modules retain `real_run`;
 their other tests, including the score-table prompt witness, are still skipped
 without an explicit real-provider flag. No CI integration selection is added.
 
-Only the moved tests carry `dual_mode`. Their default mode uses the existing
+The moved tests carry `dual_mode`. Their default mode uses the existing
 recording bridge. Real mode still requires an explicit `--real-llm` (or legacy
 `--real-api-call`) flag, then the existing credential check. Ambient credentials
 alone do not enable it. Offline validation clears `PYTEST_ADDOPTS`, overrides
