@@ -343,6 +343,24 @@ class TestTheTreeIsWhatIsMeasured:
         assert set(training.own_pids) == {1111, 2222}
 
 
+@pytest.fixture
+def start_sampler_after_worker_marker(monkeypatch):
+    """Schedule the real child before sampler construction, without a boot-time guess."""
+    sampler_type = measurement_runner.GpuTreeSampler
+
+    def schedule(marker: Path) -> None:
+        def construct(*args, **kwargs):
+            until = time.monotonic() + CHILD_PROCESS_BOUND_SECONDS
+            while not marker.exists() or not marker.read_text():
+                assert time.monotonic() < until, "worker did not publish scheduling marker"
+                time.sleep(0.01)
+            return sampler_type(*args, **kwargs)
+
+        monkeypatch.setattr(measurement_runner, "GpuTreeSampler", construct)
+
+    return schedule
+
+
 class TestTheRawEvidenceSurvives:
     def test_the_sample_series_is_retained(self, tmp_path):
         run = _run(tmp_path, _GOOD_WORKER, [1000])
@@ -380,11 +398,53 @@ class TestTheRawEvidenceSurvives:
         assert len(run.samples) == 2, "one from the loop's first poll, one after the exit"
         assert run.samples[-1].at > run.phases[-1].ended_at
 
-    def test_the_watch_is_open_before_the_first_phase_begins(self, tmp_path):
-        """Guaranteed by `poll()` sampling unconditionally on its first
-        call, which happens before the worker has finished booting."""
-        run = _run(tmp_path, _GOOD_WORKER, [1000])
+    def test_the_watch_is_open_before_the_first_phase_begins(
+        self, tmp_path, start_sampler_after_worker_marker
+    ):
+        """The ready-marker handshake orders sampling before a waiting worker's phase.
+
+        Make the child boot first: interpreter startup cannot supply this ordering.
+        The worker must wait for the runner's successful sample instead.
+        """
+        booted = tmp_path / "worker_booted"
+        start_sampler_after_worker_marker(booted)
+        worker = (
+            f"open({str(booted)!r}, 'w').write('booted')\n"
+            "until = time.monotonic() + spec['sampler_ready_timeout_seconds']\n"
+            "while not os.path.exists(spec['sampler_ready_path']):\n"
+            "    assert time.monotonic() < until, 'sampler did not become ready'\n"
+            "    time.sleep(0.01)\n"
+        ) + _GOOD_WORKER
+        run = _run(
+            tmp_path,
+            worker,
+            [1000],
+            spec={
+                "sampler_ready_path": str(tmp_path / "ready"),
+                "sampler_ready_timeout_seconds": CHILD_PROCESS_BOUND_SECONDS,
+            },
+        )
+        assert run.report_present and run.worker_status == "COMPLETED"
+        assert run.samples[0].telemetry_available
         assert run.samples[0].at <= run.phases[0].started_at
+        assert run.process.exit_code == 0
+
+    def test_an_ungated_phase_can_begin_before_the_first_sample(
+        self, tmp_path, start_sampler_after_worker_marker
+    ):
+        """A child scheduled first disproves an unconditional opening-sample guarantee."""
+        phase_started = tmp_path / "setup_started"
+        start_sampler_after_worker_marker(phase_started)
+        worker = _GOOD_WORKER.replace(
+            "setup_start = time.time()",
+            f"setup_start = time.time()\nopen({str(phase_started)!r}, 'w').write('started')",
+        )
+        run = _run(tmp_path, worker, [1000])
+        assert run.report_present and run.worker_status == "COMPLETED"
+        assert run.process.exit_code == 0
+        assert run.samples[0].telemetry_available
+        assert run.samples[0].at > run.phases[0].started_at
+        assert run.journal[0]["event"] == "phase_start"
 
     def test_the_journal_is_carried_through(self, tmp_path):
         run = _run(tmp_path, _GOOD_WORKER, [1000])
