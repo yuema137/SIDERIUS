@@ -75,6 +75,7 @@ import psutil as _psutil
 import yaml
 
 from core.generated_artifact_name import validate_generated_artifact_name
+from core.memory_units import format_gib
 from workflows.evaluation_selection import selection_metric
 from workflows.proposal_pipeline import get_reasoning_pipeline as _get_reasoning_pipeline
 
@@ -254,7 +255,7 @@ def _log_rss(step: str) -> None:
     if the next allocation crashes immediately).
     """
     rss_gb = _psutil.Process().memory_info().rss / 1024**3
-    print(f"[RSS] {step}: {rss_gb:.2f} GB", flush=True)
+    print(f"[RSS] {step}: {format_gib(f'{rss_gb:.2f}')}", flush=True)
 
 
 # Centralised Literal type aliases that match the protocol-layer signatures.
@@ -569,14 +570,14 @@ def _render_physical_rejection(rej: PhysicalRejection, n_rejections: int) -> str
     lines = [
         f"[PHYSICAL REJECTION] {model_type}: rejected {n_rejections} "
         f"attempt{plural} by the VRAM gate.",
-        f"  Recorded estimate: {rej.estimated_gb} GiB; "
-        f"recorded budget: {rej.budget_gb:.2f} GiB (binding cap: {rej.binding_cap}). "
+        f"  Recorded estimate: {format_gib(f'{rej.estimated_gb}')}; "
+        f"recorded budget: {format_gib(f'{rej.budget_gb:.2f}')} (binding cap: {rej.binding_cap}). "
         "Measurement basis is unavailable in this legacy record.",
     ]
     if rej.dominant_layer:
         lines.append(
             f"  Recorded layer attribution: {rej.dominant_layer}, "
-            f"{rej.dominant_layer_gb:.2f} GiB "
+            f"{format_gib(f'{rej.dominant_layer_gb:.2f}')} "
             f"({rej.dominant_fraction * 100:.0f}% of the recorded estimate)."
         )
     lines.append(f"  Attempted config: {rej.attempt_config}.")
@@ -1681,7 +1682,7 @@ def run_workflow(
         gpu_pair_ceiling_gib: V20 B-G3. Aggregate GPU ceiling (GiB)
             passed explicitly to the admission gate. None defers to
             the environment resolver, i.e. pre-B-G3 behaviour.
-        trial_vram_budget_gb: Per-mode VRAM ceiling (GB) for the
+        trial_vram_budget_gb: Per-mode VRAM ceiling (GiB) for the
             evaluate_vram_skill gate on trial-mode rounds. Fanned out to
             HyperparamTuningInput only — Phase K has no proposer-side VRAM
             gate (deferred per §10.17). None supplies no operator ceiling;
@@ -1868,9 +1869,9 @@ def run_workflow(
     active_vram_budget_gb = active_vram_budget(launch)
     print(
         f"  Hardware      : {hardware_ctx.device_name} "
-        f"({hardware_ctx.total_memory_gb:.2f} GB total, "
-        f"{hardware_ctx.usable_cap_gb:.2f} GB usable cap), "
-        f"budget={active_vram_budget_gb} GB\n"
+        f"({format_gib(f'{hardware_ctx.total_memory_gb:.2f}')} total, "
+        f"{format_gib(f'{hardware_ctx.usable_cap_gb:.2f}')} usable cap), "
+        f"budget={format_gib(f'{active_vram_budget_gb}')}\n"
     )
 
     # Step 10 / P5+P6 W6 — resolve the run's scientific gate set ONCE, from

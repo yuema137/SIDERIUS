@@ -163,7 +163,7 @@ def test_vram_report_suggestion_names_a_specific_dimension_to_reduce():
 
 def test_vram_verdict_format_includes_labels_and_byte_figures():
     """Verdict must distinguish VRAM mode (§3.10.2), quote the peak and the
-    cap in GB, and quote the cap-as-percentage-of-total anchor."""
+    cap in GiB, and quote the cap-as-percentage-of-total anchor."""
     layers = [_leaf("x", "Y", 1_000_000_000)]
     probe = _probe(layers)
     peak = 50 * 1024**3
@@ -173,9 +173,9 @@ def test_vram_verdict_format_includes_labels_and_byte_figures():
     report = render_vram_report(probe, peak, cap, total)
 
     assert "OVER-BUDGET (VRAM)" in report.verdict
-    assert "50.0 GB" in report.verdict  # peak
-    assert "25.0 GB" in report.verdict  # cap
-    assert "32.0 GB" in report.verdict  # total
+    assert "50.0 GiB" in report.verdict  # peak
+    assert "25.0 GiB" in report.verdict  # cap
+    assert "32.0 GiB" in report.verdict  # total
     assert "78% of" in report.verdict  # 25/32 = 78% rounded
 
 

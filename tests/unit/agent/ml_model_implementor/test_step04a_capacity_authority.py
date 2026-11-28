@@ -92,14 +92,14 @@ def test_the_rendered_cap_follows_the_live_manifest_not_a_constant():
     small = _render_capacity_budget(_ctx(10.0), None)
     large = _render_capacity_budget(_ctx(32.0), None)
 
-    assert "8.00 GB" in small
-    assert "25.60 GB" in large
+    assert "8.00 GiB" in small
+    assert "25.60 GiB" in large
     assert small != large
 
 
 def test_an_operator_budget_below_the_physical_cap_binds():
     """BUDGET regime: the operator ceiling is what the implementor is told."""
-    assert "12.00 GB" in _render_capacity_budget(_ctx(32.0), 12.0)
+    assert "12.00 GiB" in _render_capacity_budget(_ctx(32.0), 12.0)
 
 
 def test_an_operator_budget_above_the_physical_cap_does_not():
@@ -110,7 +110,7 @@ def test_an_operator_budget_above_the_physical_cap_does_not():
     LLM would be invited to build something guaranteed to be rejected.
     """
     rendered = _render_capacity_budget(_ctx(32.0), 999.0)
-    assert "25.60 GB" in rendered
+    assert "25.60 GiB" in rendered
     assert "999" not in rendered
 
 
@@ -128,7 +128,7 @@ def test_the_implementor_and_the_proposer_quote_the_SAME_cap():
     proposer_block = _render_hardware_context_block(ctx, budget)
     implementor_bullet = _render_capacity_budget(ctx, budget)
 
-    cap = f"{ctx.effective_cap_gb(budget):.2f} GB"
+    cap = f"{ctx.effective_cap_gb(budget):.2f} GiB"
     assert cap in proposer_block
     assert cap in implementor_bullet
 
@@ -169,7 +169,7 @@ def test_the_prompt_renders_end_to_end_with_and_without_hardware():
         assert "- GPU budget:" in prompt
 
     live = _build_reasoning_system_prompt(_input(hardware_context=_ctx(32.0), vram_budget_gb=12.0))
-    assert "12.00 GB" in live
+    assert "12.00 GiB" in live
     assert "NVIDIA Test GPU" in live
 
 

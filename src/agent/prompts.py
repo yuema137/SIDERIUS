@@ -33,6 +33,7 @@ from agent.schemas.planner_timing import (
     RoleTimingContext,
     ValidationPortionClamp,
 )
+from core.memory_units import format_gib
 from core.record_encoding import decode_record
 
 # Step 07 PR 07b (P2) — collapse advice about a health check the run does not
@@ -598,17 +599,20 @@ def _format_active_resource_budgets_block(
         return ""
 
     def quantity(value, unit):
-        return "not supplied" if value is None else f"{format_evidence_float(value)} {unit}"
+        if value is None:
+            return "not supplied"
+        magnitude = format_evidence_float(value)
+        return format_gib(magnitude) if unit == "GiB" else f"{magnitude} {unit}"
 
     round_note = f" — planning round {current_round}" if current_round is not None else ""
     lines = [f"[CONFIGURED RESOURCE BUDGETS{round_note}]"]
     for role, vram, minutes in budgets:
-        lines.append(f"  {role}: VRAM {quantity(vram, 'GB')}; time {quantity(minutes, 'min')}")
+        lines.append(f"  {role}: VRAM {quantity(vram, 'GiB')}; time {quantity(minutes, 'min')}")
     mode = last_mode if last_mode in ("trial", "formal") else "unknown"
     lines.extend(
         [
             f"[PRIOR ATTEMPT EVIDENCE — mode={mode}]",
-            f"  VRAM estimate: {quantity(last_vram_estimate_gb, 'GB')}",
+            f"  VRAM estimate: {quantity(last_vram_estimate_gb, 'GiB')}",
             f"  Time estimate: {quantity(last_time_estimate_minutes, 'min')}",
             f"  Prior batch_size: {last_batch_size if last_batch_size is not None else 'unknown'}",
             "  Prior evidence does not select the next mode or predict a changed workload.",

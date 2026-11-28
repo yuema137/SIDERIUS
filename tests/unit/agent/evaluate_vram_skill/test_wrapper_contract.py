@@ -385,7 +385,7 @@ def test_feasible_path_reports_the_measured_values():
     assert isinstance(out["limit_gb"], float)
     assert out["limit_gb"] == pytest.approx(25.6, abs=0.01)
     # The agent-facing verdict names the cap it was measured against.
-    assert "25.6 GB" in out["verdict"] or "25.60 GB" in out["verdict"]
+    assert "25.6 GiB" in out["verdict"] or "25.60 GiB" in out["verdict"]
     assert "Dominant phase" in out["verdict"]
 
 
@@ -783,3 +783,29 @@ def test_large_task_shape_uses_one_selected_rule_in_both_phases(monkeypatch, his
         assert evidence.phases[1].vram_estimate_bytes is None
     else:
         assert all(phase.vram_estimate_bytes is not None for phase in evidence.phases)
+
+
+@pytest.mark.parametrize(
+    ("budget", "limit", "regime"),
+    [(None, 25.6, "PHYSICAL"), (12.0, 12.0, "BUDGET"), (40.0, 25.6, "PHYSICAL VETO")],
+)
+def test_binary_cap_logs_keep_existing_raw_budget_and_byte_authority(capsys, budget, limit, regime):
+    """A unit correction must reach actual wrapper logs without changing the cap."""
+    context = _gpu_ctx()
+    with _Patches():
+        result = wrapper.run_skill(
+            sandbox=None,
+            hardware_context=context,
+            **_run_kwargs(vram_budget_gb=budget),
+        )
+    output = capsys.readouterr().out
+    assert result["status"] == "success"
+    assert result["feasible"] is True
+    assert result["vram_budget_gb"] == budget
+    assert result["limit_gb"] == limit
+    assert "32.0 GiB total" in output
+    assert f"cap={limit:.2f} GiB" in output
+    assert regime in output
+    assert " GiB" in result["verdict"]
+    assert " GB" not in result["verdict"]
+    assert context.total_memory_bytes == 32 * 1024**3

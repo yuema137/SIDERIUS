@@ -87,9 +87,9 @@ def test_planner_request_reaches_budget_and_selected_inventory_renderers(
         assert "[CONFIGURED RESOURCE BUDGETS" not in user
         assert "[PRIOR ATTEMPT EVIDENCE" not in user
     else:
-        assert "Trial: VRAM 0.12345678901234566 GB; time 1.0000000000000002 min" in user
+        assert "Trial: VRAM 0.12345678901234566 GiB; time 1.0000000000000002 min" in user
         assert "Formal: VRAM not supplied; time not supplied" in user
-        assert "VRAM estimate: 1e-12 GB" in user
+        assert "VRAM estimate: 1e-12 GiB" in user
     if inventory_state == "absent":
         assert "No custom losses registered yet.\n" in system
     elif inventory_state == "empty":

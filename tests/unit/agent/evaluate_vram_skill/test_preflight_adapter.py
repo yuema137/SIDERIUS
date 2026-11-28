@@ -239,7 +239,7 @@ class TestEffectiveCap:
         assert spec.effective_cap_gb() == hardware.usable_cap_gb
         assert json.loads(result_path.read_text())["outcome"] == "COMPLETED_MEASUREMENT"
         output = capsys.readouterr().out
-        assert "[worker] selected VRAM budget 40.0" in output
+        assert "[worker] selected VRAM budget 40.0 GiB" in output
         assert "(source: operator_vram_budget)" in output
         assert "effective VRAM limit" not in output
 

@@ -63,11 +63,11 @@ def test_both_budgets_survive_previous_mode_and_unknown_stays_unknown(mode):
         last_batch_size=4,
     )
     assert "[CONFIGURED RESOURCE BUDGETS — planning round 2]" in text
-    assert "Trial: VRAM 4 GB; time 10 min" in text
-    assert "Formal: VRAM 24 GB; time 30 min" in text
+    assert "Trial: VRAM 4 GiB; time 10 min" in text
+    assert "Formal: VRAM 24 GiB; time 30 min" in text
     prior = mode if mode in ("trial", "formal") else "unknown"
     assert f"[PRIOR ATTEMPT EVIDENCE — mode={prior}]" in text
-    assert "VRAM estimate: 5.2 GB" in text
+    assert "VRAM estimate: 5.2 GiB" in text
     assert "Time estimate: 8.4 min" in text
     assert "Prior batch_size: 4" in text
     assert "ACTIVE" not in text
@@ -83,7 +83,7 @@ def test_missing_budget_does_not_hide_evidence_or_claim_all_gates_disabled(axis)
         last_vram_estimate_gb=5,
         last_time_estimate_minutes=8,
     )
-    assert "VRAM estimate: 5 GB" in text
+    assert "VRAM estimate: 5 GiB" in text
     assert "Time estimate: 8 min" in text
     assert "not supplied" in text
     assert "gate disabled" not in text
@@ -100,7 +100,7 @@ def test_first_round_with_only_formal_budget_does_not_assume_trial():
 
 def test_evidence_without_budgets_is_still_visible():
     text = _format_active_resource_budgets_block(last_vram_estimate_gb=1e-8, last_batch_size=8)
-    assert "VRAM estimate: 1e-08 GB" in text
+    assert "VRAM estimate: 1e-08 GiB" in text
     assert "Prior batch_size: 8" in text
     assert "not supplied" in text
 
@@ -110,14 +110,18 @@ def test_real_planner_prompt_preserves_both_modes_and_block_order():
         memory_history=[],
         current_round=2,
         max_rounds=2,
+        trial_vram_budget_gb=4,
+        formal_vram_budget_gb=24,
         trial_time_budget_minutes=10,
         formal_time_budget_minutes=30,
         last_mode="trial",
+        last_vram_estimate_gb=1e-8,
         last_time_estimate_minutes=2,
         last_batch_size=16,
     )
-    assert "Trial: VRAM not supplied; time 10 min" in prompt
-    assert "Formal: VRAM not supplied; time 30 min" in prompt
+    assert "Trial: VRAM 4 GiB; time 10 min" in prompt
+    assert "Formal: VRAM 24 GiB; time 30 min" in prompt
+    assert "VRAM estimate: 1e-08 GiB" in prompt
     assert "PRIOR ATTEMPT EVIDENCE — mode=trial" in prompt
     assert "Prior batch_size: 16" in prompt
     assert prompt.index("[CONFIGURED RESOURCE") < prompt.index("[RESOURCE GATE")

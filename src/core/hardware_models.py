@@ -123,7 +123,7 @@ class HardwareContext(BaseModel):
         return self.usable_cap_bytes / (1024**3)
 
     def effective_cap_gb(self, vram_budget_gb: float | None) -> float:
-        """The ceiling an architecture must actually fit under, in GB.
+        """The ceiling an architecture must actually fit under, in GiB.
 
         The three regimes the proposer's ``[HARDWARE CONTEXT]`` block names
         collapse to one expression, because in each of them the binding
@@ -140,7 +140,7 @@ class HardwareContext(BaseModel):
         Extracted (Step 04a) so the implementor's capacity prose and the
         proposer's block cannot disagree about the number they quote. Two
         copies of this rule would be two authorities, and the divergence
-        would be invisible: both render plausible GB values.
+        would be invisible: both render plausible GiB values.
         """
         if vram_budget_gb is None:
             return self.usable_cap_gb

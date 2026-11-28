@@ -1023,7 +1023,7 @@ def build_parser() -> argparse.ArgumentParser:
         type=float,
         default=None,
         help=(
-            "Per-mode VRAM ceiling (GB) for trial rounds; must be finite and "
+            "Per-mode VRAM ceiling (GiB) for trial rounds; must be finite and "
             "positive. Omit (None) for no operator ceiling; normal preflight "
             "hardware-cap policy still applies."
         ),
@@ -1033,7 +1033,7 @@ def build_parser() -> argparse.ArgumentParser:
         type=float,
         default=None,
         help=(
-            "Per-mode VRAM ceiling (GB) for formal rounds; must be finite and "
+            "Per-mode VRAM ceiling (GiB) for formal rounds; must be finite and "
             "positive. Omit (None) for no operator ceiling; normal preflight "
             "hardware-cap policy still applies."
         ),

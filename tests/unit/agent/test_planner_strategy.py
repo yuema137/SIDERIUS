@@ -177,6 +177,7 @@ def test_changed_transport_owner_refuses_preflight_identity_before_request(monke
         "../execute_tools/metric_order.py",
         "prompt_templates/numeric.py",
         "prompt_templates/proposal/__init__.py",
+        "../core/memory_units.py",
     ],
 )
 def test_render_source_change_refuses_pinned_planner_replay_and_resume(
@@ -322,10 +323,10 @@ def test_conditional_provider_system_text_reaches_final_request(monkeypatch):
 NATIVE_PLANNER_IDENTITY_PIN = {
     "name": "native-timing-v1",
     "version": "1",
-    # #1504 changes shared reflector SYSTEM advice in the same prompts owner.
-    "content_sha256": "44436a50157b1934abdcada7ef9eef14fd2d2e99dce2fdb02f130fed209f66d8",
-    # #1387 binds the shared canonical mechanism through the rendering assembly.
-    "assembly_sha256": "1ca525cc04d3da3a494d875323a7d30f80bebdc82f4bf5759767870313b02290",
+    # #1350 corrects binary VRAM quantity labels in the planner USER producer.
+    "content_sha256": "77aae392d7ed50626e0d437f4f6df866ca821299aca9b659800502f865943f0a",
+    # #1350 binds the shared binary-unit formatter in this independent assembly.
+    "assembly_sha256": "a8b0f866a85660edd3af0bd3abb348769226ccd7530a97424436ef2e6eb80eeb",
 }
 
 

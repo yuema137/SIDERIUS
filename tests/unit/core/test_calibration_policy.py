@@ -34,7 +34,7 @@ from core.runtime_control.estimate_types import make_estimate
 from core.runtime_control.probe import ContentionSnapshot
 from core.runtime_control.registry_schemas import CalibrationObservation
 
-VRAM = 32.0  # → memory threshold max(1 GiB, 3.2 GB) = 3.2 GB
+VRAM = 32.0  # → memory threshold max(1 GiB, 3.2 GiB) = 3.2 GiB
 
 
 def _snap(**over) -> ContentionSnapshot:
@@ -145,10 +145,10 @@ class TestContentionClassification:
         verdict, reasons = _classify(_window(gpu_memory_used_gb=3.3))
         assert verdict == "unknown_contention"
         assert self._cannot_block(verdict)
-        assert "3.20 GB" in reasons[0]
+        assert "3.20 GiB" in reasons[0]
 
     def test_memory_threshold_uses_one_gib_floor_on_small_device(self):
-        small = dict(device_vram_gb=4.0)  # 10% = 0.4 GB < 1 GiB floor
+        small = dict(device_vram_gb=4.0)  # 10% = 0.4 GiB < 1 GiB floor
         assert _classify(_window(gpu_memory_used_gb=0.9), **small)[0] == "single_candidate_idle"
         verdict = _classify(_window(gpu_memory_used_gb=1.1), **small)[0]
         assert verdict == "unknown_contention"

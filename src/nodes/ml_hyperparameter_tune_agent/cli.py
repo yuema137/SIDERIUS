@@ -394,7 +394,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--trial_vram_budget_gb",
         type=float,
         default=None,
-        help="Per-mode VRAM ceiling (GB) for the evaluate_vram_skill "
+        help="Per-mode VRAM ceiling (GiB) for the evaluate_vram_skill "
         "gate on rounds where plan.is_trial=True; finite and positive. None → "
         "no operator ceiling; normal preflight hardware-cap policy applies.",
     )
@@ -402,7 +402,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--formal_vram_budget_gb",
         type=float,
         default=None,
-        help="Per-mode VRAM ceiling (GB) for the evaluate_vram_skill "
+        help="Per-mode VRAM ceiling (GiB) for the evaluate_vram_skill "
         "gate on rounds where plan.is_trial=False; finite and positive. None → "
         "no operator ceiling; normal preflight hardware-cap policy applies. Sized "
         "independently from the trial budget because formal "

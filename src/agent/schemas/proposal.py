@@ -1041,7 +1041,7 @@ class ProposalInput(BaseModel):
     vram_budget_gb: OperatorVramBudgetGb | None = Field(
         default=None,
         description=(
-            "Active operator-defined VRAM ceiling (GB) for the upcoming "
+            "Active operator-defined VRAM ceiling (GiB) for the upcoming "
             "tuning iteration. Workflow picks trial_vram_budget_gb if "
             "set, else formal_vram_budget_gb, else None. When set and "
             "below hardware_context.usable_cap_gb, renders as the BUDGET "

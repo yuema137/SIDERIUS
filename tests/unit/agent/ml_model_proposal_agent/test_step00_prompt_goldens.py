@@ -68,6 +68,7 @@ def _shipped_forward_contract() -> ForwardContract:
     return ForwardContract(**load_task_config()["forward_contract"])
 
 
+from tests.helpers.binary_memory_labels import without_binary_label_delta
 from tests.helpers.constraint_disclosure import without_incomplete_disclosure
 from tests.helpers.golden import assert_golden
 from tests.helpers.llm_boundary_recorder import BoundaryRecorderBridge
@@ -405,7 +406,9 @@ class TestPB3PipelineProposer:
             assert "{task_background_block}" not in system
             assert "Step-00 fixture task" in system
             assert_golden(
-                without_incomplete_disclosure(user),
+                without_binary_label_delta(
+                    without_incomplete_disclosure(user), GOLDENS / f"pb3_{stem}_user.txt"
+                ),
                 GOLDENS / f"pb3_{stem}_user.txt",
                 surface=f"PB-3 {label} user prompt",
             )
@@ -424,7 +427,9 @@ class TestPB3PipelineProposer:
             assert "Step-00 fixture task" in system
             # User prompts are mode-invariant — same goldens as explore.
             assert_golden(
-                without_incomplete_disclosure(user),
+                without_binary_label_delta(
+                    without_incomplete_disclosure(user), GOLDENS / f"pb3_{stem}_user.txt"
+                ),
                 GOLDENS / f"pb3_{stem}_user.txt",
                 surface=f"PB-3 {label} user prompt (mode-invariance)",
             )

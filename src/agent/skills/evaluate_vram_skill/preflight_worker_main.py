@@ -32,6 +32,7 @@ from pathlib import Path
 from typing import Any, cast
 
 from core.local_code.failure import raise_if_code_package_failure
+from core.memory_units import format_gib
 
 #: Combined ceiling for the three rich diagnostic fields (PR A, D-A2).
 #: They exist so an agent can act on a rejection; they must never become a
@@ -240,7 +241,10 @@ def main(argv: list[str] | None = None) -> int:
         if hardware is not None
         else "unbounded_no_snapshot"
     )
-    print(f"[worker] selected VRAM budget {budget} GB (source: {limit_source})", flush=True)
+    print(
+        f"[worker] selected VRAM budget {format_gib(str(budget))} (source: {limit_source})",
+        flush=True,
+    )
 
     try:
         from core.runtime_control.inference_measurement_binding import (

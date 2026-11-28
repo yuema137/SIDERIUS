@@ -151,6 +151,8 @@ class TestBuildGateExhaustionVramOnly:
         # Baseline factors come from records[0]
         assert info.baseline_vram_estimate_gb == 6.4
         assert info.baseline_vram_factor == 1.6  # 6.4 / 4.0
+        assert "6.40 GiB VRAM" in info.summary_message
+        assert "4.00 GiB trial budget" in info.summary_message
         # Worst is across all records (max=8.1)
         assert info.worst_vram_factor == 2.025  # 8.1 / 4.0
         # Time fields are None — no record has a time estimate
@@ -458,6 +460,8 @@ class TestBuildGateExhaustionTriggerBPopulated:
         # Baseline = first burst record (vram=8.0), NOT records[0] (vram=1.0).
         assert info.baseline_vram_estimate_gb == 8.0
         assert info.baseline_vram_factor == 2.0  # 8.0 / 4.0
+        assert "8.00 GiB VRAM" in info.summary_message
+        assert "4.00 GiB formal budget" in info.summary_message
         # Worst over burst (max=12.0), not over the small successful records.
         assert info.worst_vram_factor == 3.0  # 12.0 / 4.0
 

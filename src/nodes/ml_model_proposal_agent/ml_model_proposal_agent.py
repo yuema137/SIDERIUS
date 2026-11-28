@@ -65,6 +65,7 @@ from core.capability_registry import CapabilityRegistry
 from core.execution_deadline import raise_if_deadline_exceeded
 from core.generated_artifact_name import validate_generated_artifact_name
 from core.hardware_context import HardwareContext
+from core.memory_units import format_gib
 from core.record_encoding import decode_record, record_json
 from execute_tools.dataset_config import (
     DatasetConfig,
@@ -830,17 +831,17 @@ def _render_hardware_context_block(
     lines = [
         "[HARDWARE CONTEXT]",
         f"Device:            {ctx.device_name}",
-        f"Total VRAM:        {ctx.total_memory_gb:.2f} GB",
-        f"Usable cap (80%):  {usable:.2f} GB",
+        f"Total VRAM:        {format_gib(f'{ctx.total_memory_gb:.2f}')}",
+        f"Usable cap (80%):  {format_gib(f'{usable:.2f}')}",
         f"Host:              {ctx.hostname}",
     ]
     if vram_budget_gb is not None:
-        lines.append(f"Operator budget:   {vram_budget_gb:.2f} GB")
-        lines.append(f"Effective cap:     {effective:.2f} GB")
+        lines.append(f"Operator budget:   {format_gib(f'{vram_budget_gb:.2f}')}")
+        lines.append(f"Effective cap:     {format_gib(f'{effective:.2f}')}")
 
     if regime == "PHYSICAL":
         lines.append(
-            f"Regime:            PHYSICAL — no operator budget set; cap = {effective:.2f} GB."
+            f"Regime:            PHYSICAL — no operator budget set; cap = {format_gib(f'{effective:.2f}')}."
         )
     elif regime == "BUDGET":
         lines.append("Regime:            BUDGET — operator's budget is the binding ceiling.")
@@ -999,13 +1000,16 @@ def _format_recent_gate_exhaustions_block(
         return f"{v:.2f}×" if v is not None else "n/a"
 
     def _entry_lines(info: GateExhaustionInfo, label: str) -> list:
+        vram_budget = (
+            format_gib(str(info.vram_budget_gb)) if info.vram_budget_gb is not None else "n/a"
+        )
         lines = [
             f"{label}",
             info.summary_message,
             "",
             "Resource accounting:",
             f"  Mode active:       {info.active_mode}",
-            f"  VRAM budget:       {_num(info.vram_budget_gb, ' GB')}",
+            f"  VRAM budget:       {vram_budget}",
             f"  Time budget:       {_num(info.time_budget_minutes, ' min')}",
             f"  Baseline factors:  VRAM {_factor(info.baseline_vram_factor)}   "
             f"Time {_factor(info.baseline_time_factor)}",

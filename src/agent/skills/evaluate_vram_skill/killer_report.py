@@ -40,6 +40,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from agent.skills.evaluate_vram_skill import compute_intensity
 from agent.skills.evaluate_vram_skill.structural_probe import LayerReport, ProbeResult
+from core.memory_units import format_gib
 
 # ── Pydantic contracts ──────────────────────────────────────────────────────
 
@@ -113,8 +114,8 @@ class KillerReport(BaseModel):
 
 
 def _format_bytes(b: int) -> str:
-    """Render a byte count as ``X.Y GB`` for verdict strings."""
-    return f"{b / 1024**3:.1f} GB"
+    """Render a byte count as ``X.Y GiB`` for verdict strings."""
+    return f"{format_gib(f'{b / 1024**3:.1f}')}"
 
 
 def _leaf_layers(probe: ProbeResult) -> list[LayerReport]:
@@ -161,7 +162,7 @@ def render_vram_report(
         predicted_peak_bytes: the peak the estimator forecast (bytes).
         cap_bytes: the usable VRAM cap (bytes).
         total_memory_bytes: the device's total memory (bytes) — used only
-               to render the "(X% of Y GB)" qualifier in the verdict.
+               to render the "(X% of Y GiB)" qualifier in the verdict.
     """
     per_layer = _per_layer_entries(probe)
     dom = _dominant_leaf(probe)

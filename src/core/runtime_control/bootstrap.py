@@ -42,6 +42,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from core.memory_units import format_gib
 from core.runtime_control.gpu_accounting import device_identity_from_hardware
 from core.runtime_control.measurement_validity import summarise_external_activity
 
@@ -207,7 +208,7 @@ def run_bootstrap(
             name="inspect accelerator",
             ok=True,
             detail=f"{hardware.accelerator_model} x{hardware.gpu_count}, "
-            f"{hardware.vram_gb:.1f} GB, torch {hardware.torch_version}",
+            f"{format_gib(f'{hardware.vram_gb:.1f}')}, torch {hardware.torch_version}",
             data={"accelerator_model": hardware.accelerator_model},
         )
     )
@@ -432,7 +433,11 @@ def run_bootstrap(
             name="setup + VRAM",
             ok=True,
             detail=f"setup {result.setup_seconds:.2f}s, peak "
-            + (f"{result.peak_vram_gb:.2f} GB" if result.peak_vram_gb else "n/a (CPU)"),
+            + (
+                f"{format_gib(f'{result.peak_vram_gb:.2f}')}"
+                if result.peak_vram_gb
+                else "n/a (CPU)"
+            ),
             data={
                 "setup_seconds": result.setup_seconds,
                 "peak_vram_gb": result.peak_vram_gb,

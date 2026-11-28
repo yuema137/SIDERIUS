@@ -228,7 +228,7 @@ class TestLegacyReasoningPromptInjection:
 
         # Every field the §14.N.3 template references reaches the prompt
         assert "Mode active:       trial" in prompt
-        assert "VRAM budget:       4.0 GB" in prompt
+        assert "VRAM budget:       4.0 GiB" in prompt
         assert "Time budget:       20.0 min" in prompt
         assert "VRAM 1.60×" in prompt
         assert "VRAM 2.00×" in prompt

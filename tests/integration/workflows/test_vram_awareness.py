@@ -185,7 +185,7 @@ def test_physical_rejection_and_hardware_context_reach_next_proposal(tmp_path):
     rendered = _build_reasoning_prompt(second_input)
     assert "[HARDWARE CONTEXT]" in rendered
     assert "[PHYSICAL REJECTION]" in rendered
-    assert f"{BUDGET_GIB:.2f} GB" in rendered
+    assert f"{BUDGET_GIB:.2f} GiB" in rendered
     rejected_width = first_tuning.physical_rejections[0].attempt_config["hidden_dim"]
     revised_width = emitted_proposals[1].baseline_config["model_config"]["hidden_dim"]
     assert revised_width == REVISED_WIDTH

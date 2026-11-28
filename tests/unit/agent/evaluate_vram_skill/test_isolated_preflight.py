@@ -291,6 +291,7 @@ class TestAuthoritySeparation:
         message = r.agent_facing_message()
         assert "HOST (CPU) memory limit" in message
         assert "NOT" in message
+        assert "not shown to exceed 12.0 GiB" in message
         assert "Do not reduce GPU parameter count" in message
 
     def test_a_schema_rejection_points_at_the_field_only(self):

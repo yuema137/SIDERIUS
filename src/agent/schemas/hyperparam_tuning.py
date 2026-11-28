@@ -115,7 +115,7 @@ OperatorTimeBudgetMinutes = Annotated[
     float, Field(gt=0.0, allow_inf_nan=False), AfterValidator(_finite_in_seconds)
 ]
 
-#: An operator-configured VRAM ceiling in GB: finite and positive. ``None``
+#: An operator-configured VRAM ceiling in GiB: finite and positive. ``None``
 #: (on the fields that use it) means "no operator ceiling" and leaves the
 #: physical cap in charge; zero, negative and non-finite values are malformed
 #: and refused at launch (issue #1044). Zero is not a disable value: the VRAM
@@ -312,11 +312,11 @@ class ExperimentMemory(BaseModel):
     # See docs/resource_estimator_implement.md §10.4.
     vram_estimate_gb: float | None = Field(
         default=None,
-        description="Pre-flight VRAM prediction from evaluate_vram_skill (GB).",
+        description="Pre-flight VRAM prediction from evaluate_vram_skill (GiB).",
     )
     vram_budget_gb: float | None = Field(
         default=None,
-        description="Active mode's VRAM ceiling the estimate was checked against (GB).",
+        description="Active mode's VRAM ceiling the estimate was checked against (GiB).",
     )
 
     # K.2.5-8 — soft-fallback flag from the inference estimator. Set to True
@@ -2587,7 +2587,7 @@ class HyperparamTuningInput(BaseModel):
     trial_vram_budget_gb: OperatorVramBudgetGb | None = Field(
         default=None,
         description=(
-            "VRAM budget in GB against which evaluate_vram_skill gates rounds "
+            "VRAM budget in GiB against which evaluate_vram_skill gates rounds "
             "where the planner picks trial mode (plan.is_trial=True). "
             "None supplies no operator ceiling; VRAM preflight still applies "
             "normal hardware-cap policy for trial rounds. "
@@ -2598,7 +2598,7 @@ class HyperparamTuningInput(BaseModel):
     formal_vram_budget_gb: OperatorVramBudgetGb | None = Field(
         default=None,
         description=(
-            "VRAM budget in GB against which evaluate_vram_skill gates rounds "
+            "VRAM budget in GiB against which evaluate_vram_skill gates rounds "
             "where the planner picks formal mode (plan.is_trial=False). "
             "None supplies no operator ceiling; VRAM preflight still applies "
             "normal hardware-cap policy for formal rounds. "
@@ -3645,7 +3645,7 @@ class PhysicalRejection(BaseModel):
     )
     dominant_layer_gb: float = Field(
         ge=0.0,
-        description="Dominant layer's contribution in GB.",
+        description="Dominant layer's contribution in GiB.",
     )
     dominant_fraction: float = Field(
         ge=0.0,

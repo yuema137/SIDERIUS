@@ -41,6 +41,7 @@ from agent.schemas.score_table import ScoreComparisonTable
 from agent.schemas.training_diagnosis import derive_training_diagnosis
 from agent.skills.evaluate_vram_skill.preflight_adapter import run_production_preflight
 from core.layout import checkout_root
+from core.memory_units import format_gib
 from core.record_role import AttemptRole, observed_attempt_role
 from core.stub_sandbox import StubSandbox
 from execute_tools.dataset_config import (
@@ -411,7 +412,7 @@ def run_admission_preflight(
     # See docs/resource_estimator_implement.md §10.4 / §10.8.
     chosen_vram_budget = trial_vram_budget if plan.is_trial else formal_vram_budget
     vram_budget_desc = (
-        f"{chosen_vram_budget} GB"
+        f"{format_gib(f'{chosen_vram_budget}')}"
         if chosen_vram_budget is not None
         else "operator ceiling not supplied"
     )

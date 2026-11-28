@@ -42,6 +42,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from core.memory_units import format_gib
 from core.runtime_control.estimate_types import (
     ConcurrencyIdentity,
     RuntimeApplicability,
@@ -258,11 +259,11 @@ def classify_contention_window(
         if peer_holds_memory:
             # A REGISTERED peer — today's outcome, preserved deliberately.
             reasons.append(
-                f"external GPU memory {external_gb:.2f} GB (excluding "
+                f"external GPU memory {format_gib(f'{external_gb:.2f}')} (excluding "
                 f"candidate-owned bytes) exceeds "
-                f"max({policy.contention_memory_floor_gb:.0f} GiB, "
+                f"max({format_gib(f'{policy.contention_memory_floor_gb:.0f}')}, "
                 f"{policy.contention_memory_fraction:.0%} VRAM) = "
-                f"{mem_threshold:.2f} GB, held by a registered peer"
+                f"{format_gib(f'{mem_threshold:.2f}')}, held by a registered peer"
             )
             return "foreign_contended", tuple(reasons)
         # Over the SAME configured threshold, and nobody can say whose it is:
@@ -272,9 +273,9 @@ def classify_contention_window(
         # of a clean device, so the measurement cannot carry blocking
         # authority, but it is not asserted to be foreign either.
         reasons.append(
-            f"GPU memory could not be attributed ({external_gb:.2f} GB of "
-            f"{max_mem:.2f} GB used is not accounted to the candidate, over "
-            f"the {mem_threshold:.2f} GB threshold); a measurement taken "
+            f"GPU memory could not be attributed ({format_gib(f'{external_gb:.2f}')} of "
+            f"{format_gib(f'{max_mem:.2f}')} used is not accounted to the candidate, over "
+            f"the {format_gib(f'{mem_threshold:.2f}')} threshold); a measurement taken "
             f"under unattributable occupancy cannot carry blocking authority"
         )
         return "unknown_contention", tuple(reasons)

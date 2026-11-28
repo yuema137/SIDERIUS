@@ -47,8 +47,9 @@ from agent.schemas.proposal import ReasoningPipelineConfig
 from agent.schemas.proposer_evidence import build_proposer_evidence
 from execute_tools.dataset_config import bind_dataset_profile
 from nodes.ml_model_proposal_agent import MLModelProposalAgent
+from tests.helpers.binary_memory_labels import without_binary_label_delta
 from tests.helpers.constraint_disclosure import without_incomplete_disclosure
-from tests.helpers.golden import assert_golden
+from tests.helpers.golden import assert_golden as _assert_golden
 from tests.helpers.metric_fixtures import accuracy_like_spec, error_like_spec
 from tests.helpers.two_family_profile import make_two_family_profile
 from tests.unit.agent.ml_model_proposal_agent.test_step00_prompt_goldens import (
@@ -59,6 +60,12 @@ from tests.unit.agent.ml_model_proposal_agent.test_step00_prompt_goldens import 
 )
 
 GOLDENS = Path(__file__).parent / "goldens"
+
+
+def assert_golden(actual, path, *, surface):
+    _assert_golden(without_binary_label_delta(actual, path), path, surface=surface)
+
+
 _GOLDEN_PROFILE = make_two_family_profile(num_files=20)
 
 

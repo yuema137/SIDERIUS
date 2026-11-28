@@ -1672,7 +1672,7 @@ class TestVramBudgetGate:
         # First round runs as trial → trial vram budget.
         assert vram_calls[0]["vram_budget_gb"] == 6.0
         output = capsys.readouterr().out
-        assert "(mode=trial, budget=6.0 GB)" in output
+        assert "(mode=trial, budget=6.0 GiB)" in output
         assert "[vram-gate /" not in output
 
     def test_formal_mode_round_picks_formal_vram_budget(self, tmp_path, capsys):
@@ -1693,7 +1693,7 @@ class TestVramBudgetGate:
         assert len(vram_calls) == 1
         assert vram_calls[0]["vram_budget_gb"] == 24.0
         output = capsys.readouterr().out
-        assert "(mode=formal, budget=24.0 GB)" in output
+        assert "(mode=formal, budget=24.0 GiB)" in output
         assert "[vram-gate /" not in output
 
     def test_none_budget_passes_none_to_skill(self, tmp_path, capsys):

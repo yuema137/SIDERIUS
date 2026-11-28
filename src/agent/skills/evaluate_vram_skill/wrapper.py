@@ -84,6 +84,7 @@ from agent.skills.training_skill.estimator import (
 )
 from core.hardware_context import HardwareContext, discover
 from core.local_code.failure import raise_if_code_package_failure
+from core.memory_units import format_gib
 from core.preflight_estimation import (
     active_preflight_identity,
     estimate_phase,
@@ -693,18 +694,16 @@ def run_skill(sandbox, **kwargs):
         # is self-explanatory (the operator should not have to compare
         # numbers to figure out which cap won).
         if vram_budget_gb is None:
-            cap_note = f"PHYSICAL: 80% of {hardware_context.total_memory_gb:.1f} GB"
+            cap_note = f"PHYSICAL: 80% of {format_gib(f'{hardware_context.total_memory_gb:.1f}')}"
         elif int(vram_budget_gb * _GB) > physical_cap_bytes:
-            cap_note = (
-                f"PHYSICAL VETO: budget {vram_budget_gb:.2f} GB requested exceeds 80% ceiling"
-            )
+            cap_note = f"PHYSICAL VETO: budget {format_gib(f'{vram_budget_gb:.2f}')} requested exceeds 80% ceiling"
         else:
-            cap_note = f"BUDGET: restricted by operator from {physical_cap_bytes / _GB:.2f} GB"
+            cap_note = f"BUDGET: restricted by operator from {format_gib(f'{physical_cap_bytes / _GB:.2f}')}"
 
         print(
             f"    [Hardware] {hardware_context.device_name} "
-            f"({hardware_context.total_memory_gb:.1f} GB total) "
-            f"| cap={cap_bytes / _GB:.2f} GB ({cap_note})"
+            f"({format_gib(f'{hardware_context.total_memory_gb:.1f}')} total) "
+            f"| cap={format_gib(f'{cap_bytes / _GB:.2f}')} ({cap_note})"
         )
 
         # 2. Instantiate model (schema validation happens here) ───────────
@@ -844,11 +843,11 @@ def run_skill(sandbox, **kwargs):
         if rss_delta_gb > 8.0:
             print(
                 f"    [PROBE_MEMORY_WARNING] {model_type}: training probe "
-                f"RSS delta = {rss_delta_gb:.2f} GB "
+                f"RSS delta = {format_gib(f'{rss_delta_gb:.2f}')} "
                 f"(before={rss_before / _GB:.2f}, after={rss_after / _GB:.2f})"
             )
         else:
-            print(f"    [Probe RSS] delta={rss_delta_gb:.2f} GB")
+            print(f"    [Probe RSS] delta={format_gib(f'{rss_delta_gb:.2f}')}")
 
         # 4. Inference-phase resolution + breakdown probe ────────────────
         #    ``resolve_inference_decision`` probes each candidate B internally
@@ -947,14 +946,16 @@ def run_skill(sandbox, **kwargs):
         # 6a. Feasible path ───────────────────────────────────────────────
         if feasible:
             verdict = (
-                f"✅ FITS — estimated {total_est / _GB:.2f} GB "
-                f"≤ cap {cap_bytes / _GB:.2f} GB "
-                f"(usable {hardware_context.usable_cap_gb:.1f} GB of "
-                f"{hardware_context.total_memory_gb:.1f} GB on "
+                f"✅ FITS — estimated {format_gib(f'{total_est / _GB:.2f}')} "
+                f"≤ cap {format_gib(f'{cap_bytes / _GB:.2f}')} "
+                f"(usable {format_gib(f'{hardware_context.usable_cap_gb:.1f}')} of "
+                f"{format_gib(f'{hardware_context.total_memory_gb:.1f}')} on "
                 f"{hardware_context.device_name}). "
                 f"Dominant phase: {dominant_phase}. Inference B: {inference_batch}."
             )
-            print(f"    Estimated  : {total_est / _GB:.2f} GB / cap {cap_bytes / _GB:.2f} GB")
+            print(
+                f"    Estimated  : {format_gib(f'{total_est / _GB:.2f}')} / cap {format_gib(f'{cap_bytes / _GB:.2f}')}"
+            )
             print(f"    Inference B: {inference_batch}")
             print("    Feasible   : YES")
             return {
