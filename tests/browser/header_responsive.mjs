@@ -36,7 +36,9 @@ try {
         });
         const label = `${state}/${labels}/${width}/${mode}`;
         assert.ok(geometry.scrollWidth <= width, `${label}: page overflow`);
-        for (const id of core) assert.ok(geometry.controls.some(control => control.id === id), `${label}: ${id} remains visible`);
+        const required = state === 'expanded' ? [...core, 'token'] : [...core, 'access-change', 'access-disconnect'];
+        for (const id of required) assert.ok(geometry.controls.some(control => control.id === id), `${label}: ${id} remains visible`);
+        if (state === 'expanded') assert.ok(await page.locator('#access-form button').isVisible(), `${label}: Connect remains visible`);
         for (const [index, control] of geometry.controls.entries()) {
           assert.ok(control.width > 0 && control.height > 0 && control.left >= 0 && control.right <= width, `${label}: ${JSON.stringify(control)}`);
           await page.locator('header.console-header').locator('button:visible, select:visible, input:visible').nth(index).click({trial: true});
