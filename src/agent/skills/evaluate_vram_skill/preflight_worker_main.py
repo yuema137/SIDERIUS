@@ -228,8 +228,8 @@ def main(argv: list[str] | None = None) -> int:
             )
             return 0
 
-    # ``None`` is "no operator ceiling", not "unset". The effective cap was
-    # already resolved by the parent; the worker must not invent one.
+    # Pass the selected operator budget through; when absent, use the captured
+    # hardware usable cap. The skill owns final hardware-cap admission.
     budget = spec.get("vram_budget_gb")
     if budget is None and hardware is not None:
         budget = hardware.usable_cap_gb
@@ -240,7 +240,7 @@ def main(argv: list[str] | None = None) -> int:
         if hardware is not None
         else "unbounded_no_snapshot"
     )
-    print(f"[worker] effective VRAM limit {budget} GB (source: {limit_source})", flush=True)
+    print(f"[worker] selected VRAM budget {budget} GB (source: {limit_source})", flush=True)
 
     try:
         from core.runtime_control.inference_measurement_binding import (
