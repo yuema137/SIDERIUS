@@ -19,7 +19,7 @@ import uvicorn
 from tests.browser.fixture_metadata import emit_metadata
 from tests.integration.workflows.test_captured_native_chain import _task_manifest
 from tests.unit.tools.test_workflow_authoring import SOURCE
-from tools.candidate_console import CandidateConsole, ConsoleConfig
+from tools.candidate_console import CandidateConsole, ConsoleConfig, TaskChoice
 from tools.candidate_console.app import create_app
 from tools.candidate_console.native_chain import NativeChainConsole
 from tools.candidate_console.native_chain_models import (
@@ -134,6 +134,23 @@ def prepare(directory: Path) -> ConsoleConfig:
         port=port,
         browser_origin=f"http://127.0.0.1:{port}",
         auth_token_file=str(token),
+        tasks=(
+            TaskChoice(
+                task_id="synthetic",
+                label="Synthetic native-chain task",
+                task_manifest=str(manifest),
+                data_root=str(data),
+                llm_config_file=str(root / "configs/llm/openai_tiered_pro.json"),
+                task_read_only=(str(inputs),),
+                preparation_root=str(runs),
+                candidate_root=str(runs),
+                preparation_timeout_seconds=60,
+                candidate_timeout_seconds=native.timeout_seconds,
+                candidate_network=False,
+                candidate_devices=(),
+                candidate_environment_names=(),
+            ),
+        ),
         native_chain_choices=(
             NativeChainChoice(
                 choice_id="native", label="Offline two-iteration chain", request=native
