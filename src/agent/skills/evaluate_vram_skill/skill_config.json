@@ -31,7 +31,7 @@
       },
       "vram_budget_gb": {
         "type": ["number", "null"],
-        "description": "Optional operator-set VRAM ceiling in GB (Phase K). When set, the effective limit becomes min(free × 0.80, budget × GB) and the 4 GB minimum-free floor is skipped. When null/absent, behaviour is byte-identical to the legacy defensive-only path."
+        "description": "Optional operator VRAM ceiling. The effective limit is the smaller of this ceiling and the hardware's usable-cap limit. Null or omission uses the hardware's usable-cap limit."
       }
     },
     "required": ["model_type", "model_config", "train_config", "loss_config"]
