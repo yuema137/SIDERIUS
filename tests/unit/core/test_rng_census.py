@@ -221,9 +221,26 @@ EXAMPLE_ALLOWLIST: dict[Site, str] = {
 }
 
 
+EXAMPLE_ENTRY_ALLOWLIST: dict[str, str] = {
+    "console_bundle/fetch_data.py": (
+        "verified synthetic-data writer: task-owned fixed-seed shard generator; "
+        "no torch model construction or training"
+    ),
+    "workflow_declarations/literature_debate_judged.py": (
+        "input-generator CLI: writes declaration/preview/request JSON; never launches a run"
+    ),
+    "workflow_declarations/native_training.py": (
+        "input-generator CLI: writes training configuration/preview/request JSON; never launches a run"
+    ),
+}
+
+
 @pytest.mark.parametrize(
     ("root", "allowlist", "entry_allowlist"),
-    [(SRC, ALLOWLIST, ENTRY_ALLOWLIST), (EXAMPLES, EXAMPLE_ALLOWLIST, {})],
+    [
+        (SRC, ALLOWLIST, ENTRY_ALLOWLIST),
+        (EXAMPLES, EXAMPLE_ALLOWLIST, EXAMPLE_ENTRY_ALLOWLIST),
+    ],
     ids=["src", "examples-including-templates"],
 )
 def test_every_rng_site_and_process_entry_is_seeded_or_listed(
@@ -232,7 +249,8 @@ def test_every_rng_site_and_process_entry_is_seeded_or_listed(
     """Fails on an unlisted RNG site or torch process entry (a new unseeded
     path), and on a stale allowlist entry (an exemption that no longer
     matches source, which would otherwise hide the next site there)."""
-    sites, entries = census(root)
+    roots = (SRC, EXAMPLES) if root == EXAMPLES else None
+    sites, entries = census(root, import_roots=roots)
     assert sorted(sites - allowlist.keys()) == [], "unlisted RNG sites"
     assert sorted(allowlist.keys() - sites) == [], "stale RNG allowlist entries"
     assert sorted(entries - entry_allowlist.keys()) == [], "unseeded torch process entries"
@@ -298,3 +316,140 @@ def test_census_sees_new_example_and_template_draws(tmp_path: Path, relative: st
     )
     sites, _ = census(tmp_path)
     assert sites == {Site(f"{relative}/data.py", "draw", "np.random.default_rng")}
+
+
+def _write_modules(root: Path, files: dict[str, str]) -> None:
+    for relative, text in files.items():
+        target = root / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text)
+
+
+def test_example_entry_follows_source_without_reporting_dependency_sites(tmp_path: Path):
+    source, examples = tmp_path / "src", tmp_path / "examples"
+    _write_modules(
+        source,
+        {
+            "pkg/__init__.py": "",
+            "pkg/relay.py": "from . import model\n",
+            "pkg/model.py": "import torch\nimport random\nrandom.random()\n"
+            "raise RuntimeError('must never execute')\ndef main(): pass\n",
+            "unrelated.py": "this is deliberately not valid Python !",
+        },
+    )
+    _write_modules(
+        examples,
+        {
+            "example_main.py": "import pkg.relay as relay\n",
+            "seeded_main.py": "from pkg import relay\nfrom seeders import seed_process\nseed_process()\n",
+            "plain_main.py": "import json\n",
+        },
+    )
+    assert census(examples) == (set(), set())  # default remains isolated
+    assert census(examples, import_roots=(source, examples)) == (set(), {"example_main.py"})
+    (source / "pkg/model.py").write_text("pass\n")
+    assert census(examples, import_roots=(source, examples)) == (set(), set())
+
+
+@pytest.mark.parametrize(
+    ("files", "entry", "expected"),
+    [
+        (
+            {"pkg/__init__.py": "import torch\n", "pkg/model.py": "pass\n"},
+            "import pkg.model as model\n",
+            True,
+        ),
+        ({"pkg/__init__.py": "import torch\n"}, "from pkg import absent_member\n", True),
+        (
+            {"pkg/model.py": "import torch\n", "pkg/nested/relay.py": "from .. import model\n"},
+            "from pkg.nested.relay import model as value\n",
+            True,
+        ),
+        (
+            {"pkg/__init__.py": "model = object()\n", "pkg/model.py": "import torch\n"},
+            "from pkg import model\n",
+            True,
+        ),  # conservative from-import, not runtime attribute lookup
+        (
+            {"pkg/a.py": "from . import b\n", "pkg/b.py": "from . import a\nimport torch\n"},
+            "import pkg.a\n",
+            True,
+        ),
+        (
+            {"pkg/a.py": "from . import b\n", "pkg/b.py": "from . import a\n"},
+            "import pkg.a\n",
+            False,
+        ),
+        (
+            {
+                "pkg/relay.py": "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n import torch\n"
+            },
+            "import pkg.relay\n",
+            True,
+        ),
+        ({"pkg/relay.py": "def load():\n import torch\n"}, "import pkg.relay\n", True),
+    ],
+    ids=[
+        "package-init",
+        "missing-member-parent",
+        "nested-relative-namespace",
+        "ambiguous-from",
+        "cycle-torch",
+        "cycle-plain",
+        "type-only-import",
+        "function-import",
+    ],
+)
+def test_cross_root_static_import_forms(
+    tmp_path: Path, files: dict[str, str], entry: str, expected: bool
+):
+    source, examples = tmp_path / "src", tmp_path / "examples"
+    _write_modules(source, files)
+    _write_modules(examples, {"worker_main.py": entry})
+    sites, entries = census(examples, import_roots=(source, examples))
+    assert sites == set()
+    assert entries == ({"worker_main.py"} if expected else set())
+
+
+def test_same_named_roots_keep_relative_anchors_and_regular_package_ownership(tmp_path: Path):
+    source, examples = tmp_path / "src", tmp_path / "examples"
+    _write_modules(
+        source,
+        {
+            "pkg/__init__.py": "",
+            "pkg/model.py": "import torch\n",
+            "pkg/relay.py": "from . import model\n",
+        },
+    )
+    _write_modules(
+        examples,
+        {
+            "pkg/__init__.py": "",
+            "pkg/model.py": "pass\n",
+            "pkg/local_main.py": "from . import model\n",
+            "example_main.py": "import pkg.relay\n",
+        },
+    )
+    assert census(examples, import_roots=(source, examples)) == (set(), {"example_main.py"})
+    # The earlier example package cannot borrow its missing relay from source.
+    assert census(examples, import_roots=(examples, source)) == (set(), set())
+
+
+def test_regular_package_precedes_same_named_module_and_namespace(tmp_path: Path):
+    source, examples = tmp_path / "src", tmp_path / "examples"
+    _write_modules(
+        source,
+        {
+            "pkg.py": "import torch\n",
+            "pkg/__init__.py": "",
+            "ns/model.py": "import torch\n",
+        },
+    )
+    _write_modules(
+        examples,
+        {
+            "ns/__init__.py": "",
+            "example_main.py": "import pkg\nimport ns.model\n",
+        },
+    )
+    assert census(examples, import_roots=(source, examples)) == (set(), set())

@@ -424,12 +424,28 @@ walks every `src/**/*.py` and `examples/**/*.py` (including
 `torch.<rand*|manual_seed|Generator|…>` and `torch.cuda.manual_seed[_all]`,
 any `secrets.*`, `hash(` in `execute_tools/` or `nodes/`, and a
 `DataLoader(shuffle=…)` without `generator=`. A process entry (`__main__.py`,
-`*_main.py`, a top-level `main()` or a `__main__` guard) that reaches torch,
-directly or through any chain of `src` imports, must call `seed_process`,
-`apply_process_seeds` or `seeded_scope`, or be enumerated with a reason. Every remaining site is listed in
-`ALLOWLIST` / `ENTRY_ALLOWLIST` for source and `EXAMPLE_ALLOWLIST` for examples, keyed by `(module, function, call)` with a
-reason; an unlisted site and a stale entry both fail. The exp-side census
-(task data paths) is E3.
+`*_main.py`, a top-level `main()` or a `__main__` guard) that reaches torch
+must call `seed_process`, `apply_process_seeds` or `seeded_scope`, or be
+enumerated with a reason. This is conservative syntactic recognition: imports
+at every AST depth count, including conditional/type-only imports, and seeder
+call names are not a control-flow or runtime-execution proof.
+
+`census(root, import_roots=...)` reports only the selected root's sites and
+entries. Omission isolates that tree; the examples guard explicitly searches
+`(SRC, EXAMPLES)` for absolute imports, so example entries can reach source
+modules without importing torch directly. These roots define an analysis
+namespace, not the invoked script's `sys.path`. The finite dependency graph
+reads only reachable local Python sources and package initializers as ASTs,
+anchors relative imports to their physical package/root, keeps same-named roots
+distinct, and caches only within one call. It never imports or executes them;
+dynamic import hooks and plugin declarations are outside its scope.
+
+Every remaining site is listed in `ALLOWLIST` / `ENTRY_ALLOWLIST` for source
+and `EXAMPLE_ALLOWLIST` / `EXAMPLE_ENTRY_ALLOWLIST` for examples. Site keys remain
+root-relative `(module, function, call)`; entry keys are root-relative paths.
+Dependency-only sites/entries are not added to that root's findings. Each
+exemption has a reason; both unlisted findings and stale entries fail. The
+exp-side census (task data paths) is E3.
 
 Quickstart and synthetic masked regression consume `ScopeBuildRequest.seed`
 for scope sampling and `EpochSamplingParams.epoch_seed` for epoch sampling.
