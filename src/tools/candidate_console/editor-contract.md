@@ -508,4 +508,3 @@ loop label, and labels >= 15 CSS px from 1280 px (>= 13 at 900).
 The browser test launches a temporary real API/project on its own ephemeral port
 and closes it; no provider, GPU or native operation runs. Existing browser
 qualification for operations remains separately owned.
-
