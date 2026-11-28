@@ -2168,8 +2168,12 @@ class LLMBridge:
             dict, and the API's call ID.
 
         Raises:
-            ValueError: If the model response does not contain a tool call
-                        (e.g. the model replied with plain text instead).
+            ValueError: If SDK admission refuses the response: incomplete finish,
+                        missing/multiple response choices or calls, non-function/undeclared call,
+                        missing call ID, refusal, or incomplete/non-object JSON.
+            APIError: If Direct API admission refuses a normalized response, or
+                      provider transport fails under the existing retry budget.
+            ExecutionDeadlineExceeded: If the continuing execution deadline expires.
         """
         if label == self._DEFAULT_LABEL:
             self._warn_default_label("tool_call")

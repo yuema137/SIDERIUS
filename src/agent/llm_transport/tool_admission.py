@@ -8,12 +8,22 @@ from openai.types.chat import ChatCompletion
 from agent.llm_transport.contracts import Completion, ToolCall
 
 
-def require_single_call(count: int, finish_reason: str | None) -> None:
-    """Check a canonical finish reason before selecting any returned call."""
+def require_complete_finish(finish_reason: str | None) -> None:
+    """Refuse incomplete canonical provider responses before selecting content."""
     if finish_reason not in ("stop", "tool_call"):
         raise ValueError(f"Incomplete provider response: {finish_reason!r}")
+
+
+def require_single_call_count(count: int) -> None:
+    """Refuse ambiguous or absent calls before selecting one."""
     if count != 1:
         raise ValueError("The one-shot bridge requires exactly one tool call")
+
+
+def require_single_call(count: int, finish_reason: str | None) -> None:
+    """Check completion and count for callers without prior response validation."""
+    require_complete_finish(finish_reason)
+    require_single_call_count(count)
 
 
 def object_arguments(arguments: object) -> dict[str, Any]:
