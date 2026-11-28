@@ -757,8 +757,16 @@ requires the original request budget minus that elapsed interval, not merely
 an accepted run. Resetting or dropping the transported limit fails the witness.
 No real 90/600-second sleep is needed for these policy checks.
 
-A genuine stall in a real-process success witness can still consume the selected
-600-second limit per wait. There is no new progress watchdog: durable filesystem
+A genuine stall in a parent-owned real-process success window can still consume
+the selected 600-second limit. Synthetic native-launch children additionally share
+one real-clock 600-second protocol deadline across authorization and nonblocking
+FIFO waits (`tests/helpers/native_launch_children.py`); it is not renewed between
+those stages. The parent FIFO escape alone cannot release a child still waiting
+for authorization. Child timeout becomes an ordinary nonzero child exit and real
+supervisor cleanup, including with the process watchdog disabled. No universal
+fork/interpreter/blocked-syscall deadline is claimed.
+
+There is no new parent progress watchdog: durable filesystem
 I/O does not expose a reliable fixture progress signal, and interrupting the
 forking parent independently risks abandoning its child cleanup. Such a watchdog
 would recreate the host-dependent timing assumption these budgets removed.

@@ -28,6 +28,7 @@ from core.runtime_control.measurement_allowance import MeasurementAllowance
 from core.runtime_control.observed_subprocess import supervise_process
 from core.training_seeds import SeedContext
 from tests.helpers.inference_startup import OFFLINE_IO_BUDGET_SECONDS, startup_fixture
+from tests.helpers.native_launch_children import handshake_child_source, training_child_source
 from tests.helpers.process_bounds import CHILD_PROCESS_BOUND_SECONDS
 from tests.unit.core.test_checkpoint_inference_measurement import bound_spec
 from tests.unit.core.test_gpu_runtime_protection import Clock, policy
@@ -208,36 +209,8 @@ def test_selected_policy_is_actual_cli_launch_value_and_lock_field(tmp_path):
         resolve_launch_identity(args)
 
 
-_TRAINING_CHILD = """
-import pathlib, sys
-with open(sys.argv[2], 'rb') as barrier:
-    assert barrier.read(1) == b'1'
-pathlib.Path(sys.argv[1]).touch()
-"""
-
-
-_CHILD_HANDSHAKE = f"""
-import json, os, pathlib, sys, time
-SLEEP_SECONDS = {CHILD_PROCESS_BOUND_SECONDS:g}
-root = pathlib.Path(sys.argv[1]); mode = sys.argv[2]
-request = json.loads((root / 'request.json').read_text())
-message = dict(nonce=request['nonce'], child_pid=os.getpid(),
-    reference=request['spec']['inference_checkpoint'],
-    binding_sha256=request['spec']['inference_binding']['request_sha256'])
-def publish(name):
-    p = root / (name + '.tmp'); p.write_text(json.dumps(message)); p.rename(root / name)
-if mode == 'fail':
-    print('original child failure', file=sys.stderr); sys.exit(7)
-publish('loaded.json')
-while not (root / 'authorized.json').exists(): time.sleep(.005)
-if mode == 'no-ack': time.sleep(SLEEP_SECONDS)  # never acks within any parent schedule
-publish('consumed.json')
-if len(sys.argv) > 3:
-    with open(sys.argv[3], 'rb') as barrier:
-        assert barrier.read(1) == b'1'
-(root / 'forward-marker').write_text('authorized')
-print('child completed')
-"""
+_TRAINING_CHILD = training_child_source()
+_CHILD_HANDSHAKE = handshake_child_source()
 
 
 def _real_child_observer():
