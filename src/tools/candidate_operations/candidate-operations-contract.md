@@ -157,8 +157,11 @@ Owners: `seed_admission.py` (`admission_seed`, `require_root_seed`,
 - **Child handoff.** The operation child passes `record.run_seed` to
   `prepare_candidate`, `prepare_reusable_candidate` or `launch_candidate`
   (`run_seed=`), which record it in the native receipt before any native effect.
-  A seeded kind whose record has no seed is a `pre_dispatch_failure`; the child
-  never generates one.
+  A seeded kind whose record has no seed is a `pre_dispatch_failure` with
+  `run_seed_missing`, after its runtime, host/queue and reusable checks succeed;
+  earlier refusals retain their own reasons. The child never generates a seed.
+  Legacy seedless records remain readable, and existing completion reason strings
+  remain unchanged; only newly recorded explicit missing-seed refusals use this code.
 - **Loop resume** copies its root record's binding into its own record and never
   generates. A root admitted before this contract (an S3b-era record without a
   seed; its workspace lock does record one) is refused with `loop_resume` by
