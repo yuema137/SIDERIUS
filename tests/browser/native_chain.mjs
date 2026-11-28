@@ -49,6 +49,10 @@ try {
   page.on('pageerror', e => faults.push(e.message));
   page.on('request', r => {if (new URL(r.url()).pathname.startsWith('/api/')) calls.push({method: r.method(), path: new URL(r.url()).pathname});});
   await page.goto(metadata.origin); await connect(page, metadata.token);
+  await page.locator('nav a[href="#task"]').click();
+  const task = page.locator('#task-list button[data-task-id="synthetic"]');
+  await task.click();
+  assert.equal(await task.getAttribute('aria-pressed'), 'true');
   await page.locator('nav a[href="#workflow"]').click();
   await page.locator('#editor-source').waitFor({state: 'attached'});
   await until(() => page.locator('#editor-source').isEnabled());
