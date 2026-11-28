@@ -125,6 +125,8 @@ def _with_assembly_identity(
         root / "prompt_templates" / "timing_attribution.py",
         root / "prompt_templates" / "constraints.py",
         root / "prompt_templates" / "evaluation.py",
+        root / "prompt_templates" / "numeric.py",
+        root / "prompt_templates" / "proposal" / "__init__.py",
         root / "prompt_rendering.py",
         root / "schemas" / "constraint_disclosure.py",
         root / "evaluation_context.py",
