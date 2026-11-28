@@ -101,3 +101,88 @@ def test_constraint_only_evaluation_passes_the_parent_check_and_keeps_source(tmp
     assert evidence is not None and evidence.aggregate == results["denoising_score"]
     assert [c.satisfied for c in evidence.constraints] == [True]
     assert results["metric_result"]["metric_id"] == "masked_mse"
+
+
+@pytest.mark.parametrize("evaluation", [None, FORMULA], ids=["absent", "formula"])
+def test_scoring_uses_one_canonical_snapshot(tmp_path, monkeypatch, evaluation):
+    """Pseudo shares the child owner; absence never constructs a metric."""
+    import workflows.task_composition as owner
+
+    with _isolated_registrations():
+        manifest = _masked_manifest(tmp_path / "snapshot", evaluation)
+        composition = compose_run_task_bindings(str(manifest))
+        reads = []
+        canonical_read = owner._read_manifest
+        path_read = Path.read_text
+
+        def read_canonical(path):
+            reads.append("canonical")
+            return canonical_read(path)
+
+        def read_path(path, *args, **kwargs):
+            if path == manifest:
+                reads.append("private")
+            return path_read(path, *args, **kwargs)
+
+        def unexpected_metric(*args, **kwargs):
+            pytest.fail("absent evaluation must not reconstruct the primary metric")
+
+        monkeypatch.setattr(owner, "_read_manifest", read_canonical)
+        monkeypatch.setattr(Path, "read_text", read_path)
+        if evaluation is None:
+            monkeypatch.setattr(owner, "_compose_metric", unexpected_metric)
+        with bind_run_task_composition(composition, physical_data_root=str(tmp_path)):
+            sandbox = StubSandbox(workspace=str(tmp_path / "snapshot_ws"), run_id="stream")
+            for _ in range(2):
+                assert sandbox.execute_scoring(*ARGS)["status"] == "success"
+        assert reads == ["canonical", "canonical"]
+
+
+@pytest.mark.parametrize("invalid", [None, []], ids=["explicit-null", "nonmapping"])
+def test_changed_invalid_declaration_has_the_child_and_parent_refusal(tmp_path, invalid):
+    """A bound manifest changed after admission cannot bypass canonical validation."""
+    import yaml
+
+    from workflows.task_composition import TaskCompositionError, compose_scoring_child_bindings
+
+    with _isolated_registrations():
+        manifest = _masked_manifest(tmp_path / "invalid", FORMULA)
+        composition = compose_run_task_bindings(str(manifest))
+        raw = yaml.safe_load(manifest.read_text())
+        raw["evaluation"] = invalid
+        manifest.write_text(yaml.safe_dump(raw))
+        messages = []
+        for compose in (compose_run_task_bindings, compose_scoring_child_bindings):
+            with pytest.raises(
+                TaskCompositionError, match="evaluation must be a mapping"
+            ) as caught:
+                compose(str(manifest))
+            messages.append(str(caught.value))
+        with bind_run_task_composition(composition, physical_data_root=str(tmp_path)):
+            sandbox = StubSandbox(workspace=str(tmp_path / "invalid_ws"), run_id="stream")
+            with pytest.raises(
+                TaskCompositionError, match="evaluation must be a mapping"
+            ) as caught:
+                sandbox.execute_scoring(*ARGS)
+        assert messages == [str(caught.value)] * 2
+
+
+def test_unbound_scoring_never_reads_a_manifest(tmp_path, monkeypatch):
+    import workflows.task_composition as owner
+    from execute_tools.data_paths import bind_physical_data_root
+
+    def unexpected_read(*args, **kwargs):
+        pytest.fail("unbound pseudo scoring must not read a manifest")
+
+    monkeypatch.setattr(owner, "_read_manifest", unexpected_read)
+    with bind_physical_data_root(str(tmp_path)):
+        sandbox = StubSandbox(workspace=str(tmp_path / "unbound_ws"), run_id="stream")
+        stream = random.Random("stream")
+        for _ in range(2):
+            expected = {
+                "denoising_score": stream.uniform(-3.0, -2.0),
+                "file_vector": [stream.uniform(-3.0, -2.0) for _ in range(9)],
+                "is_degenerate": False,
+                "failure_reason": None,
+            }
+            assert sandbox.execute_scoring(*ARGS) == {"status": "success", "results": expected}

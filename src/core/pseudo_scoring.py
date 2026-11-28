@@ -14,17 +14,17 @@ from __future__ import annotations
 
 import random
 from collections.abc import Sequence
-from pathlib import Path
 from typing import Any
-
-import yaml
 
 from execute_tools.evaluation_child import aggregate_child_outcome
 from execute_tools.evaluation_metric import EvaluationMetric, MetricResult, NotScoreableResult
 from execute_tools.evaluation_spec import MeasurementComponent, MetricComponent
 from execute_tools.evaluation_validation import formula_terms
 from execute_tools.measurement_results import MEASUREMENT_UNITS, MeasurementNoise, MeasurementResult
-from workflows.task_composition import active_task_manifest_path, compose_scoring_child_bindings
+from workflows.task_composition import (
+    active_task_manifest_path,
+    compose_declared_scoring_evaluation,
+)
 
 
 def _term_bounds(composition: Any) -> dict[str, tuple[float, float]]:
@@ -62,12 +62,6 @@ def _synthetic_measurements(composition: Any, rng: random.Random) -> list[dict[s
     return results
 
 
-def _declares_evaluation(manifest: str) -> bool:
-    """Cheap pre-check so runs without ``evaluation`` never re-compose per call."""
-    raw = yaml.safe_load(Path(manifest).read_text(encoding="utf-8"))
-    return isinstance(raw, dict) and raw.get("evaluation") is not None
-
-
 def _synthetic_result(
     metric: EvaluationMetric,
     rng: random.Random,
@@ -102,11 +96,12 @@ def synthetic_formula_scoring(
     (for example, a non-metric component) returns the child's refusal fields.
     """
     manifest = active_task_manifest_path()
-    if manifest is None or not _declares_evaluation(manifest):
+    if manifest is None:
         return None
-    metric, composition = compose_scoring_child_bindings(manifest)
+    composition = compose_declared_scoring_evaluation(manifest)
     if composition is None or composition.evaluation is None:
         return None
+    metric = composition.metric
     spec = composition.evaluation.spec
     measurements = _synthetic_measurements(composition, rng)
     if not (formula_terms(spec) or spec.constraints):

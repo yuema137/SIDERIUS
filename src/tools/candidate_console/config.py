@@ -1,7 +1,10 @@
 """Validate inert operator resources without composing tasks or constructing clients."""
 
-from dataclasses import replace
+from __future__ import annotations
+
+from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from core.runtime_control.budget_intake import HostBudgetFileError, load_host_budget_file
 from tools.candidate_operations.host_ledger import HostScheduling, ledger_directory
@@ -11,13 +14,39 @@ from .config_errors import MissingConfigFile
 from .error_messages import console_error_message
 from .files import canonical, config_bytes, credential_values, require_owner_only_file, token
 from .models import ConsoleConfig
-from .settings_models import ResolvedConsole
+from .settings_models import ExperimentSetupsPolicy, ResolvedConsole
+
+if TYPE_CHECKING:
+    from .setups import SetupStore
+
+
+@dataclass(frozen=True)
+class _ConsoleConstruction:
+    config: ConsoleConfig
+    setup_store: SetupStore
 
 
 def validate_config(
     config: ConsoleConfig, *, workspace: Path | None = None, credential_metadata_only: bool = False
 ) -> ConsoleConfig:
     """Validate inert facts; ``workspace`` adds its settings and library to protected paths."""
+    return _validated_construction(
+        config,
+        resource_workspace=workspace,
+        setup_workspace=workspace,
+        credential_metadata_only=credential_metadata_only,
+    ).config
+
+
+def _validated_construction(
+    config: ConsoleConfig,
+    *,
+    resource_workspace: Path | None = None,
+    setup_workspace: Path | None = None,
+    setup_policy: ExperimentSetupsPolicy | None = None,
+    credential_metadata_only: bool = False,
+) -> _ConsoleConstruction:
+    """Validate one construction and retain the exact setup snapshot it checked."""
     from tools.candidate_prepare.admission import validate_read_only_exclusion
 
     from .package_mounts import check_package_mounts
@@ -32,7 +61,7 @@ def validate_config(
             raise ValueError("configured output roots must exist")
     # Every experiment setup (legacy editor_projects and registry entries) is read
     # through the one registry; an ID collision or unknown task fails here.
-    SetupStore.load(config, workspace)
+    setup_store = SetupStore.load(config, setup_workspace, setup_policy)
     for task in config.tasks:
         for root, allowed in (
             (task.preparation_root, store.preparation_roots),
@@ -60,7 +89,7 @@ def validate_config(
                 )
         if not canonical(task.data_root).is_dir():
             raise ValueError("configured data root must exist")
-        protected = protected_paths(config, workspace)
+        protected = protected_paths(config, resource_workspace)
         for label, paths in (
             (f"data folder for task {task.task_id}", (task.data_root,)),
             (f"read-only dependency of task {task.task_id}", task.task_read_only),
@@ -99,7 +128,7 @@ def validate_config(
             require_owner_only_file(config.credential_file)
         else:
             credential_values(config.credential_file)
-    return config
+    return _ConsoleConstruction(config, setup_store)
 
 
 def host_scheduling(config: ConsoleConfig) -> HostScheduling | None:

@@ -1474,6 +1474,39 @@ delegates to that same loader. Changes between an earlier check and app creation
 cannot bypass registry project validation. This does not pin project source bytes
 against later edits; authoring/admission retain their existing validation owners.
 
+Within one app construction, `config._validated_construction` returns the private
+`_ConsoleConstruction` pair of validated config and its exact checked `SetupStore`.
+`CandidateConsole._for_app` consumes that fresh pair through the shared private
+initializer; it does not re-enter the public constructor's configuration validation.
+There is one `SetupStore.load` and one owned project check per legacy/registered
+project during that construction. The former second load used `workspace=None`:
+it repeated legacy project checks, rather than reading the workspace registry twice.
+The earlier `load_console` / `validate_resolved` checks remain separate from app
+creation, which always loads a fresh registry snapshot. No cross-call/path cache,
+serialized validation token or caller-selected skip-validation flag is accepted.
+
+Public `validate_config` keeps its signature and `ConsoleConfig` result. Public
+`CandidateConsole(config, setup_store=None)` still validates configuration and
+legacy projects for code callers. A supplied store keeps its identity and policy;
+it never substitutes for config validation, and that public branch does not promise
+a new reload of the supplied store's workspace. App construction preserves two
+contexts: its setup snapshot uses the settings workspace/policy, while its remaining
+resource checks use the legacy `workspace=None` scope. Public
+`validate_config(workspace=w)` still applies `w` to both registry and protected
+resource-path checks. `credential_metadata_only` behavior is unchanged.
+
+Construction has a fixed order: typed-config validation, state/output-root checks,
+fresh setup loading/checking, remaining task/mount/token/credential checks, then
+host scheduling once and service initialization. No host budget is loaded before
+validation succeeds. Single-fault refusal classes and valid configuration acceptance
+are preserved. For simultaneous invalid facts, app startup can now report typed
+config/output-root failure before a missing setup source; previously its eager setup
+load ran first. Multi-fault first-cause order is not a public compatibility guarantee.
+This changes no setup/registry format, request digest, retained intent or advice rule.
+`test_app_construction.py` covers this narrow precedence difference, one-check
+construction, standalone/provided-store validation and the distinct workspace scopes;
+the existing earlier-check-to-app registry freshness witness remains required.
+
 **Readers.** All seven former `editor_projects` readers go through the registry:
 `app.create_app` (one `SetupStore` given to `CandidateConsole`; `console.setups`
 is a live `SetupRegistry` view of the current config and store), `editor.

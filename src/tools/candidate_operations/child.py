@@ -73,6 +73,7 @@ def execute(path: Path) -> int:
             return 0 if completion.outcome == "native_chain" else 1
         if isinstance(record.submission, SEEDED_SUBMISSIONS) and record.run_seed is None:
             # Only admission binds a seed; the child never generates a second one.
+            pre_dispatch_reason = "run_seed_missing"
             raise MissingRunSeed("operation record has no admitted run seed")
         entered = True
         if record.submission.kind == "prepare":
