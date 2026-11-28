@@ -3,7 +3,7 @@
 import hashlib
 from pathlib import Path
 
-from pydantic import TypeAdapter
+from pydantic import Field, TypeAdapter
 
 from agent.schemas.hyperparam_tuning import TaskCompositionRef
 from agent.schemas.parameter_rules import ParameterRules
@@ -11,12 +11,14 @@ from agent.schemas.proposal import ProposalInput
 from tools.candidate_operations.models import OperationFailure
 from tools.candidate_prepare.reusable_admission import safe_bytes
 from tools.candidate_worker.models import CandidateRunRequest
+from tools.workflow_authoring.training import policy_choice_label
 from tools.workflow_preview.models import PreviewModel
 from workflows.candidate_training_settings import parse_training_settings
 
 
 class TrainingReview(PreviewModel):
     healthgate_mode: str | None
+    healthgate_mode_label: str | None = Field(default=None, exclude_if=lambda value: value is None)
     max_rounds: int
     trial_time_budget_minutes: float | None
     formal_time_budget_minutes: float | None
@@ -41,6 +43,8 @@ def capture_facts(request: CandidateRunRequest) -> CaptureFacts:
     rules = None
     rules_seen = False
     for binding in request.preview.document.definition.externals:
+        # This projection reads three fact sources, not the catalog's accepted domain.
+        # Other valid captured contracts do not carry training/task-lock review facts.
         if binding.contract not in {
             "proposal.input",
             "native-training.settings",
@@ -58,7 +62,16 @@ def capture_facts(request: CandidateRunRequest) -> CaptureFacts:
         if binding.contract == "native-training.settings":
             launch = parse_training_settings(payload).launch
             current_training = TrainingReview.model_validate(
-                {name: getattr(launch, name) for name in TrainingReview.model_fields}
+                {
+                    **{
+                        name: getattr(launch, name)
+                        for name in TrainingReview.model_fields
+                        if name != "healthgate_mode_label"
+                    },
+                    "healthgate_mode_label": policy_choice_label(
+                        "healthgate_mode", launch.healthgate_mode
+                    ),
+                }
             )
             if training is not None and training != current_training:
                 raise OperationFailure(

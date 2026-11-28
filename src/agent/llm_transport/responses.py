@@ -10,7 +10,8 @@ from agent.llm_transport.requests import JSON_TOOL
 from agent.llm_transport.tool_admission import (
     declared_arguments,
     object_arguments,
-    require_single_call,
+    require_complete_finish,
+    require_single_call_count,
 )
 
 
@@ -45,15 +46,19 @@ def normalize(
     texts = [part.content for part in result.parts if isinstance(part, TextPart)]
     calls = [part for part in result.parts if isinstance(part, ToolCallPart)]
     failure = None
-    if result.finish_reason not in ("stop", "tool_call"):
-        failure = f"Incomplete provider response: {result.finish_reason!r}"
+    try:
+        require_complete_finish(result.finish_reason)
+    except ValueError as exc:
+        failure = str(exc)
     if any(not isinstance(part, (TextPart, ThinkingPart, ToolCallPart)) for part in result.parts):
-        failure = "Unsupported provider response content for the one-shot bridge contract"
+        failure = (
+            failure or "Unsupported provider response content for the one-shot bridge contract"
+        )
     content = "".join(texts) or None
     tools = []
     if json_mode == "tool":
         if len(calls) != 1 or calls[0].tool_name != JSON_TOOL:
-            failure = "JSON output requires exactly one declared result tool"
+            failure = failure or "JSON output requires exactly one declared result tool"
         else:
             try:
                 payload = object_arguments(calls[0].args)
@@ -61,13 +66,13 @@ def normalize(
                     raise ValueError("Expected JSON object or array in value")
                 content = json.dumps(payload["value"], ensure_ascii=False)
             except (ValueError, TypeError) as exc:
-                failure = f"Invalid JSON result tool: {type(exc).__name__}"
+                failure = failure or f"Invalid JSON result tool: {type(exc).__name__}"
     elif json_mode == "object":
         if calls or not content:
-            failure = "Expected JSON text without tool calls"
+            failure = failure or "Expected JSON text without tool calls"
     elif tool_names:
         try:
-            require_single_call(len(calls), result.finish_reason)
+            require_single_call_count(len(calls))
             call = calls[0]
             args = declared_arguments(call.tool_name, call.tool_call_id, call.args, tool_names)
             tools = [
@@ -79,9 +84,9 @@ def normalize(
                 )
             ]
         except (ValueError, TypeError) as exc:
-            failure = f"Invalid tool call: {type(exc).__name__}"
+            failure = failure or f"Invalid tool call: {type(exc).__name__}"
     elif calls or not content:
-        failure = "Expected nonempty text without tool calls"
+        failure = failure or "Expected nonempty text without tool calls"
     return Completion(
         choices=[Choice(message=Message(content=content, tool_calls=tools))],
         model=raw.get("model") if isinstance(raw.get("model"), str) else None,

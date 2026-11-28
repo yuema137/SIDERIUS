@@ -157,7 +157,7 @@ def test_anthropic_json_uses_constrained_output_tool_and_unwraps_value(wire, tmp
 
 
 def test_anthropic_tool_call_retains_name_arguments_and_id(wire, tmp_path):
-    _, responses = wire
+    requests, responses = wire
     responses.append((200, anthropic_response([tool_block()], stop="tool_use")))
     result = bridge(tmp_path).tool_call("Select tool", "Inspect", TOOLS, label="test.tool")
     assert (result.name, result.arguments, result.call_id) == (
@@ -165,6 +165,11 @@ def test_anthropic_tool_call_retains_name_arguments_and_id(wire, tmp_path):
         {"name": "candidate"},
         "tool_1",
     )
+    payload = json.loads(requests[0].content)
+    assert payload["system"] == "Select tool"
+    assert payload["messages"][0]["content"][0]["text"] == "Inspect"
+    assert payload["tools"][0]["name"] == "inspect"
+    assert payload["tool_choice"] == {"type": "auto"}
 
 
 @pytest.mark.parametrize(
@@ -667,3 +672,64 @@ def test_stream_error_after_message_start_keeps_measured_usage(wire, tmp_path, m
     [row] = rows(tmp_path)
     assert row["tokens"] == {"prompt": 11, "completion": 0, "total": 11}
     assert row["extra"]["transport_attempt"] == 1
+
+
+@pytest.mark.parametrize("count", [1, 2])
+def test_incomplete_tool_response_preserves_first_cause_after_accounting(wire, tmp_path, count):
+    requests, responses = wire
+    responses.append(
+        (
+            200,
+            anthropic_response(
+                [tool_block(call_id=f"tool_{i}") for i in range(count)], stop="max_tokens"
+            ),
+        )
+    )
+    with pytest.raises(APIError, match="Incomplete provider response: 'length'"):
+        bridge(tmp_path).tool_call("Select tool", "Inspect", TOOLS, label="test.first_cause")
+    assert len(requests) == 1
+    assert len(rows(tmp_path)) == 1
+    assert rows(tmp_path)[0]["tokens"] == {"prompt": 13, "completion": 5, "total": 18}
+    assert rows(tmp_path)[0]["extra"]["status"] == "invalid_provider_response"
+
+
+def test_incomplete_json_tool_preserves_finish_cause(wire, tmp_path):
+    requests, responses = wire
+    responses.append(
+        (
+            200,
+            anthropic_response(
+                [tool_block("siderius_json_result", {"value": 1})], stop="max_tokens"
+            ),
+        )
+    )
+    with pytest.raises(APIError, match="Incomplete provider response: 'length'"):
+        bridge(tmp_path).generate("Return JSON", "Evaluate", label="test.first_json_cause")
+    assert len(requests) == len(rows(tmp_path)) == 1
+    assert rows(tmp_path)[0]["tokens"]["total"] == 18
+
+
+def test_late_invalid_tool_result_keeps_deadline_priority(wire, tmp_path, monkeypatch):
+    from agent.llm_transport import runtime
+    from core.execution_deadline import ExecutionDeadlineExceeded, execution_deadline
+
+    requests, responses = wire
+    responses.append((200, anthropic_response([tool_block()], stop="max_tokens")))
+    clock = [0.0]
+    monkeypatch.setattr("core.execution_deadline.time.monotonic", lambda: clock[0])
+    original = runtime.normalize
+
+    def late(*args, **kwargs):
+        result = original(*args, **kwargs)
+        clock[0] = 11.0
+        return result
+
+    monkeypatch.setattr(runtime, "normalize", late)
+    client = bridge(tmp_path)
+    with execution_deadline(10), pytest.raises(ExecutionDeadlineExceeded):
+        client.tool_call("Select tool", "Inspect", TOOLS, label="test.late_invalid")
+    assert len(requests) == len(rows(tmp_path)) == 1
+    assert rows(tmp_path)[0]["tokens"]["total"] == 18
+    # Existing accounting labels failed normalized completions by provider refusal,
+    # while the public continuing-deadline exception still takes precedence.
+    assert rows(tmp_path)[0]["extra"]["status"] == "invalid_provider_response"

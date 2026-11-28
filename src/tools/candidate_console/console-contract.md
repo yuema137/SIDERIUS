@@ -2885,6 +2885,34 @@ reviews by generation. Session revision fences prior-connection replies. Disconn
 clears review content and disables network actions while preserving editor drafts
 and pending operation identity. No Bearer token enters the projection/storage.
 
+Captured training review uses `capture_facts.TrainingReview`: native values and
+defaults come from the captured `native-training.settings` bytes, rechecked against
+their file SHA-256 before parsing. The optional response-only
+`healthgate_mode_label` is derived by
+`workflow_authoring.training.policy_choice_label` from `POLICY_CHOICES`, the same
+presentation owner as the authoring inspector. It is omitted for absent/unknown
+values; `reusable-run.js` displays `Not declared` when no label is supplied,
+including older response payloads. Native mode validation remains unchanged;
+an unknown native launch mode is invalid, not a new accepted policy. The derived
+label is not a launch setting, capture input, request digest or retained-intent
+field. Captured files and their recorded hashes are not rewritten when wording
+changes; current editor settings and task plugin loading do not supply these facts.
+
+The three contract identifiers selected by `capture_facts` are deliberate bounded
+consumer dispatch: `proposal.input` and `optional.task-composition-ref` carry task
+parameter rules, and `native-training.settings` carries native training facts.
+`workflows.definition.catalog.CONTRACTS` owns the full accepted contract domain;
+this display projection does not redefine it. Other catalog-valid inputs (such as
+storage) are skipped here, rather than parsed or required as fact sources. Selected
+inputs still refuse missing observations, changed captured bytes, and conflicting
+repeated facts. This is not permission for admission to skip its own capture checks.
+
+`tests/browser/captured_health_labels.mjs` qualifies real prepared captures for
+both Health modes and absent mode through authenticated HTTP and Chromium review.
+A test-only mutation of the Python presentation owner reaches the displayed label;
+missing-label/unknown-mode response controls exercise fallback without admitting
+an invalid native request. It performs no candidate launch or training.
+
 Qualification: focused console reusable policy/order/HTTP/recovery tests and
 `tests/browser/reusable_candidate.mjs` using the same explicit Python/Playwright/
 Chromium environment as the editor gate plus optional `CONSOLE_EVIDENCE_DIR`.

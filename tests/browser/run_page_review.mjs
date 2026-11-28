@@ -72,6 +72,7 @@ try {
       stop_conditions: [{kind: 'no_improvement', completed_bodies: bodies}]};
     value.facts.task_parameter_rules = {rules: {'train_config.batch_size': {exact: 32}}};
     value.facts.training.healthgate_mode = 'blocking';
+    value.facts.training.healthgate_mode_label = 'Block on failure';
     await route.fulfill({response, json: value});
   });
   for (bodies of [1, 2]) {

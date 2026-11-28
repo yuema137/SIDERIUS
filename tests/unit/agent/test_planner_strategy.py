@@ -314,12 +314,17 @@ def test_conditional_provider_system_text_reaches_final_request(monkeypatch):
 # renderer source owners now participate. Whole proposal-module hashing is
 # conservative; its other edits also invalidate planner pins. Native content
 # and legal request bytes are unchanged (previous assembly d23a83a0...).
+# Deliberately moved by #1464: transport normalization retains the first refusal
+# and shares finish/count owners. Native content and accepted request bytes stay
+# unchanged; old expected/workspace planner identities refuse the new assembly.
+# Deliberately moved by #1647: rendering identity now binds the native reflector
+# SYSTEM/USER owner. Prompt bytes and native content stay unchanged.
 NATIVE_PLANNER_IDENTITY_PIN = {
     "name": "native-timing-v1",
     "version": "1",
     # #1504 changes shared reflector SYSTEM advice in the same prompts owner.
     "content_sha256": "44436a50157b1934abdcada7ef9eef14fd2d2e99dce2fdb02f130fed209f66d8",
-    "assembly_sha256": "f4b24990aec33d95f961f925af791a6d815ba7d2f19958e5e69a90d6792a79c5",
+    "assembly_sha256": "4acc24ec0b66e5d555633938b39691b647e577ce613cd9582245d876cef8878f",
 }
 
 
