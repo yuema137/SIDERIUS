@@ -399,3 +399,37 @@ def test_nested_model_input_must_be_in_same_single_scope(tmp_path) -> None:
         analysis_input=inp.model_copy(update={"source_scope": with_both}),
         strata_fields=(),
     )
+
+
+def test_source_prompt_preserves_nested_nonfinite_metadata_and_identities(tmp_path):
+    """#1368: the real lock transformation must not turn Any floats into null."""
+    import math
+
+    from agent.schemas.data_analysis.assets import DescriptorMetadataSource
+    from core.record_encoding import model_record_value
+
+    inp = _input(tmp_path)
+    digests = []
+    for value in (float("nan"), float("inf"), float("-inf"), None, "NaN"):
+        raw = model_record_value(inp)
+        raw["available_assets"][0]["metadata"] = {"sensor": {"nested": [value]}}
+        raw["available_assets"][0]["metadata_sources"] = {
+            "sensor": DescriptorMetadataSource(information_class="data", split_id="validation")
+        }
+        admitted = type(inp).model_validate(raw)
+        locked = apply_source_prompt(admitted, "lock: raw=dataset; models=none")
+        actual = locked.available_assets[0].metadata["sensor"]["nested"][0]
+        if isinstance(value, float) and math.isnan(value):
+            assert isinstance(actual, float) and math.isnan(actual)
+        else:
+            assert actual == value
+        assert locked.access_policy == admitted.access_policy
+        assert locked.declared_scope == admitted.declared_scope
+        assert locked.source_scope is not None
+        assert locked.source_scope.raw_input_asset_ids == ("dataset",)
+        assert locked.source_scope.historical_model_asset_ids == ()
+        assert not locked.source_scope.permits(
+            asset_id="dataset", information_class="target", operation="materialize"
+        )
+        digests.append(locked.canonical_scientific_digest())
+    assert len(set(digests)) == len(digests)
