@@ -123,12 +123,28 @@ def _with_assembly_identity(
         root / "prompts.py",
         Path(__file__),
         root / "prompt_templates" / "timing_attribution.py",
+        root / "prompt_templates" / "constraints.py",
+        root / "prompt_templates" / "evaluation.py",
+        root / "prompt_rendering.py",
+        root / "schemas" / "constraint_disclosure.py",
+        root / "evaluation_context.py",
     ]
     paths.extend((root / "prompt_templates" / "tuner").glob("*.py"))
     # The bridge delegates request construction and response admission to these
     # owners. An adapter edit must invalidate preflight just like a bridge edit.
     paths.extend((root / "llm_transport").rglob("*.py"))
-    digest = source_fingerprint({str(p.relative_to(root)): p.read_bytes() for p in paths})
+    sources = {str(p.relative_to(root)): p.read_bytes() for p in paths}
+    # The appended preamble delegates evaluation text to these direct owners.
+    # Preserve existing agent-relative labels and label sibling sources explicitly.
+    for name in (
+        "evaluation_component_rendering.py",
+        "evaluation_metric.py",
+        "evaluation_spec.py",
+        "evaluation_validation.py",
+        "metric_order.py",
+    ):
+        sources[f"../execute_tools/{name}"] = (root.parent / "execute_tools" / name).read_bytes()
+    digest = source_fingerprint(sources)
     identity = strategy.identity.model_copy(update={"assembly_sha256": digest})
     if expected is not None and identity != expected:
         raise ValueError(

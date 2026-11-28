@@ -79,9 +79,25 @@ adds `assembly_sha256` for the shared planner assembly and rendering source
 files. Fingerprints use labelled bytes rather than installation paths. The
 assembly hash is deliberately conservative: some neighboring rendering edits
 can require a new workspace even when a particular prompt would be unchanged.
-The assembly hash covers `llm_bridge.py`, `prompts.py`, the provider loader,
-`timing_attribution.py`, and the tuner prompt-template directory. It does not
-cover upstream timing-fact producers or every schema/default dependency. Use
+The assembly hash covers `llm_bridge.py`, `llm_settings.py`, `prompts.py`, the
+provider loader, the `llm_transport` package, `timing_attribution.py`, and the
+tuner prompt-template directory. The appended planner preamble also binds
+`prompt_templates/constraints.py`, `prompt_templates/evaluation.py`,
+`prompt_rendering.py`, `schemas/constraint_disclosure.py`, `evaluation_context.py`
+and these direct evaluation interface owners: `evaluation_component_rendering.py`,
+`evaluation_metric.py`, `evaluation_spec.py`, `evaluation_validation.py` and
+`metric_order.py` in `execute_tools`. Existing source labels stay agent-relative;
+the sibling package uses explicit `../execute_tools/` labels. All labels are
+checkout-independent, never absolute installation paths.
+
+`tests/unit/agent/test_planner_preamble_source_coverage.py` derives its root from
+the constraint appender actually called by `LLMBridge.plan`. It follows imports
+inside `prompt_templates` and requires every direct first-party dependency as a
+hashed one-hop leaf. It captures the actual planner digest payload, so removing
+a member or extracting an unhashed template helper fails. Leaf dependencies are
+not recursively followed. This bounded guard does not certify every other
+planner rendering path or the complete Python dependency closure. The assembly
+does not cover upstream timing-fact producers or every schema/default dependency. Use
 the exact qualified infra revision as well; this hash is not a full-framework
 reproducibility fingerprint. These hashes do not replace pinned environment dependencies, task composition
 identity, or archived final prompts. Installed code must remain immutable while
@@ -100,6 +116,19 @@ It does not authorize a pinned run in that workspace. The ordinary invariant
 comparison refuses the missing-versus-present identity without modifying the
 old lock. A changed provider digest or shared assembly digest likewise refuses
 resume. No implicit lock upgrade is performed.
+
+Adding the previously omitted appended-preamble sources intentionally changes
+`assembly_sha256` once, while native `content_sha256`, prompt text, legal
+configuration and serialization remain unchanged. Both native and installed
+strategies receive the new shared assembly identity. Reusing the previous
+`expected_planner_strategy` refuses before `LLMBridge.generate`; an old
+`planner_strategy_identity` run lock likewise refuses without being rewritten.
+Installed planner strategies have no generic `qualified_assemblies` admission
+list: installation alone neither preserves an old expected identity nor proves
+historical qualification. Prompt profiles have their own independent source and
+composition checks. Preserve the historical source/provider/profile pair and
+archived prompts; explicitly qualify any new experiment-owned pair before using
+a fresh workspace. No replay or qualification bypass is introduced.
 
 Migration must use a new workspace and an independently verified experiment
 migration record. Retain the original workspace, receipts and revision pins.
