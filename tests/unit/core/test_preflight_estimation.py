@@ -254,6 +254,8 @@ def test_generated_name_guard_bytes_remain_in_assembly_identity(monkeypatch):
         "agent/skills/model_io_probe_skill.py",
         "agent/skills/model_output_geometry.py",
         "agent/skills/training_skill/estimator.py",
+        "core/runtime_control/admission.py",
+        "core/runtime_control/prephase_admission.py",
     ],
 )
 def test_probe_helper_change_invalidates_identity_profile_and_run_lock(
@@ -280,6 +282,8 @@ def test_probe_helper_change_invalidates_identity_profile_and_run_lock(
     )
     workspace = str(tmp_path / "workspace")
     assert ensure_run_invariants(workspace, locked) == "created"
+    lock_path = Path(workspace) / "run_invariants_lock.json"
+    original_lock = lock_path.read_bytes()
     helper = Path(providers.__file__).resolve().parents[1] / helper_path
     native_before = providers.resolve_preflight_estimator().identity()
     external = profile(tmp_path)
@@ -304,6 +308,7 @@ def test_probe_helper_change_invalidates_identity_profile_and_run_lock(
             workspace,
             locked.model_copy(update={"task_composition_fingerprint": after.semantic_fingerprint}),
         )
+    assert lock_path.read_bytes() == original_lock
 
 
 def test_extracted_plan_recovery_remains_in_assembly_identity(monkeypatch):

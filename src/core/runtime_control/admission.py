@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping
-from typing import Any, Literal
+from typing import Any, Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
@@ -66,6 +66,9 @@ AdmissionReason = Literal[
     "environment_headroom_unproven",
 ]
 
+# Preserve the declared reason order for consumers that expose this vocabulary.
+ADMISSION_REASONS: tuple[AdmissionReason, ...] = get_args(AdmissionReason)
+
 #: The refusals that are a RESOURCE verdict rather than an evidence gap
 #: (M5, operator-frozen 2026-08-06).
 #:
@@ -75,7 +78,7 @@ AdmissionReason = Literal[
 #:         enough       -> admit
 #:         insufficient -> reject, and production must not continue
 #:
-#: `insufficient_headroom` IS that rejection. The other two are evidence
+#: `insufficient_headroom` IS that rejection. The other refusals are evidence
 #: gaps — "no trustworthy device fact" and "facts exist but the deciding
 #: input does not" — and an evidence gap is a different disposition, not a
 #: resource verdict. They are guarded where the evidence actually exists:
@@ -85,6 +88,12 @@ AdmissionReason = Literal[
 #:
 #: Consumed by `enforce_resource_limits`, never by `enforce`.
 RESOURCE_REJECTIONS: frozenset[str] = frozenset({"insufficient_headroom"})
+
+# Consumers project these categories into their own existing status/disposition
+# vocabularies; they must not repeat the list of evidence-gap reason names.
+EVIDENCE_GAP_REJECTIONS: frozenset[AdmissionReason] = frozenset(ADMISSION_REASONS).difference(
+    RESOURCE_REJECTIONS
+)
 
 #: Finer classification of a refusal, so a record says *how* it failed
 #: and not only that it did.

@@ -38,6 +38,7 @@ from core.run_invariants import (
     ensure_run_invariants,
     validate_stamped_invariants,
 )
+from core.runtime_control.admission import ADMISSION_REASONS, RESOURCE_REJECTIONS
 from core.runtime_control.failure_attribution import may_recommend_resource_reduction
 from core.scientific_authority import ScientificAuthority
 from core.target_standardization import TargetStandardization
@@ -436,12 +437,7 @@ RESOURCE_ADMISSION_STATUS = "skipped_resource_admission"
 #: Deliberately one extra status, not a new taxonomy: the reason vocabulary
 #: is unchanged and still carries the detail.
 INFRASTRUCTURE_FAILURE_STATUS = "skipped_infrastructure_failure"
-RESOURCE_ADMISSION_REASONS = (
-    "insufficient_headroom",
-    "measurement_unavailable",
-    "policy_unavailable",
-    "environment_headroom_unproven",
-)
+RESOURCE_ADMISSION_REASONS = ADMISSION_REASONS
 #: F-SCANF-2 — the LLM PROVIDER channel failed: an API/network/timeout error
 #: reaching the planner or the reflector. NOT an admission reason (it is
 #: deliberately absent from ``RESOURCE_ADMISSION_REASONS`` above, so
@@ -452,12 +448,14 @@ LLM_PROVIDER_FAILURE_REASON = "llm_provider_unavailable"
 #: reason_code -> top-level status. Only a genuine headroom verdict may
 #: claim a resource refusal; everything else is infrastructure.
 _STATUS_FOR_REASON = {
-    "insufficient_headroom": RESOURCE_ADMISSION_STATUS,
-    "measurement_unavailable": INFRASTRUCTURE_FAILURE_STATUS,
-    "policy_unavailable": INFRASTRUCTURE_FAILURE_STATUS,
-    "environment_headroom_unproven": INFRASTRUCTURE_FAILURE_STATUS,
-    LLM_PROVIDER_FAILURE_REASON: INFRASTRUCTURE_FAILURE_STATUS,
+    reason: (
+        RESOURCE_ADMISSION_STATUS
+        if reason in RESOURCE_REJECTIONS
+        else INFRASTRUCTURE_FAILURE_STATUS
+    )
+    for reason in ADMISSION_REASONS
 }
+_STATUS_FOR_REASON[LLM_PROVIDER_FAILURE_REASON] = INFRASTRUCTURE_FAILURE_STATUS
 
 
 class AttemptFailureDisposition(BaseModel):
