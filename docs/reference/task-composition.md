@@ -1084,6 +1084,15 @@ drift. A changed profile requires a new workspace. Provider authors must include
 their full implementation dependency closure in `sources` and qualify any
 native boundaries against the intended framework version.
 
+The framework assembly includes `agent/prompts.py`, the direct native owner of
+the reflector SYSTEM constant and plain USER callback. Changes to this owner
+invalidate rendering qualification even when the provider sources are unchanged.
+This source binding does not add profile callbacks or claim a universal
+transitive dependency closure; upstream codecs retain their own authority.
+Qualifying a profile for reflection requires an actual bound reflector capture
+with every reached native sub-boundary declared, not merely a successful bind
+or an appendix-only fixture. Existing archives and old lock bytes are not rewritten.
+
 `bind_run_task_composition` scopes rendering for composed execution.
 Standalone callers may explicitly use `resolve_prompt_profile` and
 `bind_prompt_profile`; they own recording and checking the expected identity.

@@ -42,7 +42,6 @@ from agent.prompts import (
 )
 from agent.schemas.training_diagnosis import TrainingDiagnosis
 from tests.helpers.constraint_disclosure import without_incomplete_disclosure
-from tests.helpers.golden import assert_golden
 from tests.helpers.llm_boundary_recorder import (
     BoundaryRecorderBridge,
     NetworkEscapeError,
@@ -312,8 +311,46 @@ class TestPB2Reflector:
         method, label, system, user = bridge.captures[0]
         assert method == "_chat_json"
         assert label == "tuner.reflector"
-        assert_golden(
-            system, GOLDENS / "pb2_reflector_system.txt", surface="PB-2 reflector system prompt"
+        # #1504 — retain the original capture; only these two declared SYSTEM
+        # advice sections change. All other SYSTEM bytes remain frozen.
+        expected_system = (GOLDENS / "pb2_reflector_system.txt").read_text(encoding="utf-8")
+        old_advice = (
+            "- In that case, the memory_update should recommend **increasing trial_portion** rather than\n"
+            '  changing loss_type or lr. Example: "Score is 5× below baseline but trained on 20× less data.\n'
+            '  Recommend increasing trial_portion from 0.05 to 0.2 before changing hyperparameters."'
+        )
+        new_advice = (
+            "- Follow the Data Volume Context's executed workload and control ownership when recommending changes.\n"
+            "- If training coverage is much smaller than the baseline, explain the coverage mismatch before\n"
+            "  recommending changes to loss_type or lr.\n"
+            "- Recommend increasing a training portion only when that portion controls the executed mode;\n"
+            "  name the applicable control and respect any binding validation ceiling.\n"
+            "- For selected-file workloads or unknown portion ownership, check the selected data and effective\n"
+            "  coverage against the baseline, and ask the operator to review supported scope configuration\n"
+            "  instead of proposing a fractional control."
+        )
+        old_reliability = (
+            "### CRITICAL — SCORE RELIABILITY:\n"
+            "- At trial_portion < 0.1, score differences of < ±5% are **noise**, not signal.\n"
+            "  Do NOT recommend pivoting strategy based on small differences at low data volume.\n"
+            "- If two experiments at low trial_portion have similar scores, recommend repeating\n"
+            "  with higher trial_portion before concluding one is better."
+        )
+        new_reliability = (
+            "### CRITICAL — SCORE RELIABILITY:\n"
+            "Apply the following trial_portion reliability guidance only when the Data Volume Context\n"
+            "identifies trial_portion as an executed training fraction, not a configured but unused\n"
+            "portion or an unknown executed scope.\n"
+            "- At trial_portion < 0.1, score differences of < ±5% are **noise**, not signal.\n"
+            "  Do NOT recommend pivoting strategy based on small differences at low data volume.\n"
+            "- If two experiments at low trial_portion have similar scores, recommend repeating\n"
+            "  with higher trial_portion only when that control is adjustable and no validation ceiling\n"
+            "  prevents increasing it. Otherwise follow the executed-coverage guidance above."
+        )
+        assert expected_system.count(old_advice) == 1
+        assert expected_system.count(old_reliability) == 1
+        assert system == expected_system.replace(old_advice, new_advice).replace(
+            old_reliability, new_reliability
         )
         # Keep the historical capture intact; #737 changes only this numeric
         # evidence line. All remaining bytes still match the original prompt.

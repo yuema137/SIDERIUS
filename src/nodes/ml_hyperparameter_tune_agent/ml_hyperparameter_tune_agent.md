@@ -1516,12 +1516,40 @@ The planner and reflector prompts render, from landed authorities:
   shows `formal_portion` / `formal_eval_portion` as operator-set and advises
   against recommending `trial_portion`, which cannot change Formal training; with
   `'agent'` the training portion is `plan.trial_portion` and the advice names that
-  source; Trial and single_file rounds keep "Recommend increasing trial_portion".
+  source; Trial rounds keep "Recommend increasing trial_portion". A `single_file`
+  round reports `None` with no fractional training/evaluation portion: its child
+  selects the configured training file and neither `trial_portion` nor
+  `train_portion` changes that selected-file workload. The advice asks to check
+  the selected file and effective `training_psd_segments` against
+  `baseline_psd_segments` and baseline file coverage before attributing poor
+  scores to hyperparameters; broader coverage requires operator review of
+  supported training-scope configuration, not an automatic file/mode change.
+  Configured portions, clamps and provenance remain recorded, but single-file
+  advice does not present fractional caps as executed data-volume controls.
   With no matching role (`round_workload=None`) the block names both owners
   instead of choosing one;
+* **shared data-volume guidance (issue #1504, SYSTEM)** — the reflector SYSTEM
+  follows Data Volume Context's executed workload and control ownership. A
+  coverage mismatch is explained before changing `loss_type` / `lr`; a portion
+  increase is recommended only if that control applies to the executed mode,
+  respecting binding validation ceilings. Selected-file or unknown ownership
+  calls for checking selected data/effective coverage against the baseline and
+  operator review of supported scope configuration, not an invented fractional
+  control. The existing `trial_portion < 0.1` / `±5%` reliability guidance is
+  conditional on context identifying actual executed fractional `trial_portion`.
+  A binding ceiling does not remove that low-volume reliability diagnosis;
+  recommending higher `trial_portion` additionally requires an adjustable control
+  and a ceiling permitting its increase. Those numerical thresholds are unchanged;
+  configured plan values alone do not establish executed ownership. This
+  intentionally changes every reflector SYSTEM, preserving the USER renderer
+  and raw execution records. `prompts.py` participates in rendering and native
+  planner content/assembly identities, so old pins and source-bound locks must
+  refuse the new source. Archives are not rewritten or relabelled; historical
+  qualification requires the original bound source/environment or an explicitly
+  supported, newly qualified experiment-owned route;
 * **validation ceiling disclosure (issue #1496)** — when
   `validation_max_portion` reduced an executed portion below its source value,
-  the Data Volume Context says so, in every round mode, one line per capped
+  the Data Volume Context says so for fractional Trial/Formal workloads, one line per capped
   field: `⚠ validation_max_portion capped <field> at <executed>, below its
   source value <source> (<owner>)`. `feedback.py::executed_validation_clamps`
   reads planning's own before/after pair (`PreparedAttempt._planned_portions`
