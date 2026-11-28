@@ -13,15 +13,21 @@ siderius-exp e174ed786 ``experiments/*/main_fixed_workflow*/workflow.json``
 plus the information-treatment and launcher-owned arguments). They are
 generic launcher inputs; no task semantics are read here.
 
+Issue1512 adds a generic BooleanOptionalAction companion: both polarities,
+explicit token preservation and one omitted/default posture. Current shell
+forwarding is correct; these are regression witnesses for default-masked loss.
+
 The check is semantic, not textual: the child argv printed by ``--dry-run``
 is parsed by the runner's own ``build_parser`` and, for every runner flag the
 chain received, the parsed destination must equal what the runner would have
-parsed from that flag directly. A flag the chain accepts but drops, or
-forwards with the wrong polarity, fails here.
+parsed from that flag directly. A changed typed value fails. The Boolean
+companion also checks explicit-token presence where the shell contract
+requires it, catching default-valued inputs a value-only check can miss.
 """
 
 from __future__ import annotations
 
+import argparse
 import shlex
 import subprocess
 from pathlib import Path
@@ -140,6 +146,19 @@ def _child_argv(stdout: str) -> list[str]:
     return command[runner + 1 :]
 
 
+def _dry_run_child(chain_argv: list[str], workspace: Path) -> list[str]:
+    proc = subprocess.run(
+        ["bash", str(RUN_CHAIN), *chain_argv],
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stderr[-2000:]
+    assert not workspace.exists()
+    return _child_argv(proc.stdout)
+
+
 @pytest.mark.parametrize("posture", sorted(PAPER_POSTURES))
 def test_paper_workflow_flags_reach_the_iteration_with_their_meaning(
     tmp_path: Path, posture: str
@@ -167,18 +186,9 @@ def test_paper_workflow_flags_reach_the_iteration_with_their_meaning(
         *PAPER_POSTURES[posture],
         "--dry-run",
     ]
-    proc = subprocess.run(
-        ["bash", str(RUN_CHAIN), *chain_argv],
-        capture_output=True,
-        text=True,
-        timeout=120,
-        check=False,
-    )
-    assert proc.returncode == 0, proc.stderr[-2000:]
-    assert not workspace.exists()
-
+    child_argv = _dry_run_child(chain_argv, workspace)
     parser = build_parser()
-    child = parser.parse_args(_child_argv(proc.stdout))
+    child = parser.parse_args(child_argv)
     requested = _runner_flags(chain_argv)
     direct = parser.parse_args(requested)
     actions = {s: a for a in parser._actions for s in a.option_strings}
@@ -193,3 +203,80 @@ def test_paper_workflow_flags_reach_the_iteration_with_their_meaning(
             f"{flag}: chain delivered {getattr(child, dest)!r}, "
             f"runner expects {getattr(direct, dest)!r}"
         )
+
+
+# These two documented shell encodings forward False only; explicit default
+# True intentionally remains omitted. Other BooleanOptionalAction inputs are
+# pass-throughs that retain an explicit spelling even when it equals default.
+_DEFAULT_TRUE_OMITTED = frozenset({"force_formal_round", "health_gate_enabled"})
+
+
+def _boolean_actions() -> list[argparse.BooleanOptionalAction]:
+    actions = [
+        action
+        for action in build_parser()._actions
+        if isinstance(action, argparse.BooleanOptionalAction)
+    ]
+    assert actions, "the Boolean forwarding witness must not become vacuous"
+    return actions
+
+
+def _boolean_chain_argv(tmp_path: Path, flags: list[str]) -> tuple[list[str], Path]:
+    workspace = tmp_path / "workspace"
+    return [
+        "--mode",
+        "lilab",
+        "--workspace",
+        str(workspace),
+        "--data_dir",
+        str(tmp_path),
+        "--run_name",
+        "boolean-forwarding",
+        "--task_composition",
+        str(REPO_ROOT / "configs" / "task_composition" / "quickstart.yaml"),
+        "--num_iterations",
+        "1",
+        # Match the existing dry-run ingress: a path is transported, not read.
+        "--ml_lit_review_config",
+        str(tmp_path / "literature_review.yaml"),
+        *flags,
+        "--dry-run",
+    ], workspace
+
+
+@pytest.mark.parametrize("enabled", [True, False], ids=["true", "false"])
+@pytest.mark.parametrize("action", _boolean_actions(), ids=lambda action: action.dest)
+def test_boolean_polarity_reaches_the_child_command(
+    tmp_path: Path, action: argparse.BooleanOptionalAction, enabled: bool
+) -> None:
+    """False must not collapse to True; explicit default values retain tokens."""
+    positive, negative = action.option_strings
+    assert not positive.startswith("--no-") and negative.startswith("--no-")
+    supplied, opposite = (positive, negative) if enabled else (negative, positive)
+    chain_argv, workspace = _boolean_chain_argv(tmp_path, [supplied])
+    child_argv = _dry_run_child(chain_argv, workspace)
+    parser = build_parser()
+    child = parser.parse_args(child_argv)
+    direct = parser.parse_args(_runner_flags(chain_argv))
+    assert getattr(direct, action.dest) is enabled
+    assert getattr(child, action.dest) is enabled, (
+        f"{supplied}: child delivered {getattr(child, action.dest)!r}, expected {enabled!r}"
+    )
+    assert opposite not in child_argv
+    if enabled and action.dest in _DEFAULT_TRUE_OMITTED:
+        assert supplied not in child_argv
+    else:
+        assert child_argv.count(supplied) == 1, f"explicit {supplied} was lost or duplicated"
+
+
+def test_omitted_booleans_preserve_runner_defaults(tmp_path: Path) -> None:
+    """One omitted posture covers True and None defaults without forcing values."""
+    chain_argv, workspace = _boolean_chain_argv(tmp_path, [])
+    child_argv = _dry_run_child(chain_argv, workspace)
+    parser = build_parser()
+    child = parser.parse_args(child_argv)
+    direct = parser.parse_args(_runner_flags(chain_argv))
+    for action in _boolean_actions():
+        assert not set(action.option_strings).intersection(child_argv)
+        assert getattr(direct, action.dest) == action.default
+        assert getattr(child, action.dest) == action.default
