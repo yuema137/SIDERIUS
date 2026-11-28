@@ -317,8 +317,9 @@ def test_conditional_provider_system_text_reaches_final_request(monkeypatch):
 NATIVE_PLANNER_IDENTITY_PIN = {
     "name": "native-timing-v1",
     "version": "1",
-    "content_sha256": "6dc83ad5cbb0f4d51adf68bdbee08cb574de1c7a17fa9463663edd53415e12ad",
-    "assembly_sha256": "259e5513ed7332f1132fcd9d5003f29ee5eb3417888e347c97782a33bf662c42",
+    # #1504 changes shared reflector SYSTEM advice in the same prompts owner.
+    "content_sha256": "44436a50157b1934abdcada7ef9eef14fd2d2e99dce2fdb02f130fed209f66d8",
+    "assembly_sha256": "f4b24990aec33d95f961f925af791a6d815ba7d2f19958e5e69a90d6792a79c5",
 }
 
 
