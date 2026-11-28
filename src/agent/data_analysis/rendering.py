@@ -2,7 +2,18 @@
 
 from __future__ import annotations
 
+import json
+
 from agent.schemas.data_analysis.report import DataAnalysisReport
+
+
+def _measurement_value(value: float | int | str | bool | None) -> str:
+    """Keep literal strings on their report row without changing evidence."""
+    if isinstance(value, str) and (
+        value.startswith('"') or value.splitlines() != ([value] if value else [])
+    ):
+        return json.dumps(value, ensure_ascii=True)
+    return "suppressed" if value is None else str(value)
 
 
 def render_report_markdown(report: DataAnalysisReport) -> str:
@@ -57,7 +68,7 @@ def render_report_markdown(report: DataAnalysisReport) -> str:
             )
         for measurement in result.key_quantitative_results:
             value = measurement.value
-            rendered = "suppressed" if value is None else str(value)
+            rendered = _measurement_value(value)
             unit = f" {measurement.unit}" if measurement.unit else ""
             lines.append(
                 f"- {measurement.result_key}: {rendered}{unit} — {measurement.description}"

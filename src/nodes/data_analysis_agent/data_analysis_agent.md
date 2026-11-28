@@ -176,6 +176,44 @@ iteration's registry before publishing a new immutable snapshot; it never
 mutates the prior registry. Standalone callers may pass the same typed ref
 directly.
 
+### Literal measurement values in the human report
+
+`agent.data_analysis.rendering.render_report_markdown` owns `report.md`
+presentation; `AnalysisRunStore.write_report` publishes that text separately
+from canonical `report.json`. A quantitative string value containing any Python
+`splitlines()` separator, or beginning with a double quote, is displayed as an
+ASCII JSON string on its existing measurement row. Decoding that displayed
+literal with `json.loads` recovers the complete original string. Reserving a
+leading quote prevents an ordinary encoded-looking string from colliding with
+the display of a multiline value. No content is truncated or removed.
+
+Empty and other ordinary single-line strings, including Unicode and inline
+Markdown, keep their existing bytes. `None` remains `suppressed`; every
+non-string value retains `str(value)`, including booleans, signed zero,
+subnormal and non-finite floats. Canonical report values/bytes, typed protocol
+projections, scientific evidence and prior published reports are unchanged.
+This is measurement-value line-boundary containment, not general Markdown
+sanitization: identifiers, units, descriptions and narrative prose retain their
+existing rendering and are outside this repair.
+
+The consumer-local helper depends only on stdlib JSON; the human report does
+not import the proposer's private presentation helper or native-training
+templates. Editing this renderer changes `rendering_assembly_digest`, whose
+source set includes `agent/data_analysis/*.py`. Explicit profiles/bindings pinned
+to an earlier rendering assembly retain their existing fail-closed admission;
+there is no archive rewrite, identity migration or qualification bypass.
+Retain historical source/profile pairs or separately qualify a new explicit
+experiment profile as needed. Other source identities must be checked against
+the selected revision; this formatting repair does not establish scientific
+artifact reproduction.
+
+Regression evidence: `tests/unit/agent/data_analysis/test_report_rendering.py`
+checks all line-separator families, quote collisions, short/large Unicode
+values, non-string/safe-string whole-report controls, and actual
+`DataAnalysisAgent.run` to real store publication with canonical bytes intact.
+Reverting value presentation must fail both the literal checks and real
+Markdown publication witness.
+
 ## Sampling seed (issue #983)
 
 Owner: `agent.data_analysis.sampling_seed`
