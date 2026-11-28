@@ -186,6 +186,27 @@ the policy file set it (`"seed" in model_fields_set`). The envelope serializes
 `sampling_policy.seed` only when declared, so the declaration survives the
 input's dump/validate round trips and an undeclared seed is never shown.
 
+The same envelope owns supplied resource ceilings. `wall_time_budget_s` and
+`per_skill_timeout_s` must be positive finite values; the per-skill ceiling
+cannot exceed the whole-node budget. Supplied `max_vram_gb` and
+`max_host_memory_gb` must also be positive finite values. Their optional `None`
+or omission continues to mean that no ceiling was supplied for that resource;
+validation does not replace it with zero, infinity or a guessed machine cap.
+The shared schema is embedded in standalone input, workflow configuration and
+historical inference requests. `DataAnalysisAgent.run` validates raw input
+before constructing the run store, publishing input, binding the deadline or
+calling discovery/planning/execution. Workflow configuration validates before
+binding its task capability. Interface resolution, parameter-validation workers
+and skill execution retain the caller's optional host-memory ceiling.
+
+Legal finite and absent values retain their JSON schema, defaults and canonical
+serialization. An old non-finite envelope remains inspectable as immutable raw
+record evidence, but current typed input/configuration loading refuses it; no
+archive rewriting, guessed value or legacy admission bypass is provided. This
+is an admission correction, not a record encoding migration. Reproduction under
+historical source retains the original framework/environment pair; current
+execution must satisfy current admission and the relevant source identities.
+
 - **Declared.** `resolve_analysis_plan` refuses a planned invocation whose
   `sampling_plan.policy.seed` differs (`AnalysisPlanResolutionError` naming the
   declared seed; the existing replan allowance applies). The plan executes as
