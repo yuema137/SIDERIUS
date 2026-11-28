@@ -59,11 +59,11 @@ class CertifiedSelectionIdentity(FrozenModel):
 
 
 class AnalysisResourceEnvelope(FrozenModel):
-    wall_time_budget_s: float = Field(gt=0.0)
-    per_skill_timeout_s: float = Field(gt=0.0)
-    max_vram_gb: float | None = Field(default=None, gt=0.0)
+    wall_time_budget_s: float = Field(gt=0.0, allow_inf_nan=False)
+    per_skill_timeout_s: float = Field(gt=0.0, allow_inf_nan=False)
+    max_vram_gb: float | None = Field(default=None, gt=0.0, allow_inf_nan=False)
     preferred_device: Literal["cpu", "gpu", "either"] = "either"
-    max_host_memory_gb: float | None = Field(default=None, gt=0.0)
+    max_host_memory_gb: float | None = Field(default=None, gt=0.0, allow_inf_nan=False)
     sampling_policy: SamplingPolicy = Field(default_factory=SamplingPolicy)
 
     @model_validator(mode="after")
