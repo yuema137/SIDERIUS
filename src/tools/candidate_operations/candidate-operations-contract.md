@@ -361,7 +361,7 @@ remain durable; no automatic retry occurs. An `OSError` before the spawn call
 propagates without inventing `spawn_failure.json`; the existing spawn `OSError`
 path still publishes that marker. The local `spawn_attempted` flag identifies
 this error-classification boundary, not evidence that a child does or does not
-exist. Cleanup failure propagates without dispatch or retry; an interrupted
+exist. Cleanup failure propagates without another spawn or retry; an interrupted
 atomic cleanup may already have removed the entry or may leave it present.
 Existing ledger readers and liveness rules remain authoritative; no rollback or
 state guess is attempted. Child
