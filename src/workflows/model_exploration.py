@@ -1684,8 +1684,8 @@ def run_workflow(
         trial_vram_budget_gb: Per-mode VRAM ceiling (GB) for the
             evaluate_vram_skill gate on trial-mode rounds. Fanned out to
             HyperparamTuningInput only — Phase K has no proposer-side VRAM
-            gate (deferred per §10.17). None → tuner's skill falls back to
-            the defensive free×0.8 limit. See §10.9 / Phase K.
+            gate (deferred per §10.17). None supplies no operator ceiling;
+            hardware usable-cap resolution remains with the skill. See §10.9 / Phase K.
         formal_vram_budget_gb: Same as above, but for formal-mode rounds.
             Sized independently because formal rounds often use larger
             batch_size / segmentation_size so the VRAM ceiling can differ.

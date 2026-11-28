@@ -89,8 +89,10 @@ fold. The shared completed fold does not perform either pre-fold write.
 
 The estimator source assembly explicitly includes `research_history.py` so this
 extraction preserves coverage of retention logic previously inline in the bound
-fixed workflow. This source identity changes even though legal state and prompt
-semantics remain unchanged. Old explicit estimator qualifications or expected
+fixed workflow. The complete module is hashed, so later edits to its existing
+completed-fold or cache helpers also change this assembly. This source identity
+changes even though legal state and prompt semantics remain unchanged. Old
+explicit estimator qualifications or expected
 identities can refuse the new assembly, and composition-bound run locks can
 refuse its new fingerprint. Requalification belongs to an explicit consumer
 scope; old locks and archives are not rewritten. This is an explicit source

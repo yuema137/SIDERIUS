@@ -1537,8 +1537,8 @@ class TestTimeBudgetGate:
 # [Pre-flight 1/2] VRAM-budget gate (Phase K)
 #
 # evaluate_vram_skill runs BEFORE evaluate_time_skill. Mirrors the time gate's
-# shape with one key difference: the VRAM skill ALWAYS runs (it still enforces
-# the defensive free×0.8 floor even without a budget); the budget only tightens
+# shape with one key difference: the VRAM skill ALWAYS runs (it resolves
+# the hardware usable-cap limit even without a budget); the budget only tightens
 # the ceiling. The memory-field guard is keyed on chosen_vram_budget is not
 # None — when absent, vram_*_gb fields are omitted from the saved record.
 # See docs/resource_estimator_implement.md §10.4 / §10.7 / §10.8.
@@ -1647,7 +1647,7 @@ class TestVramBudgetGate:
 
     # --- per-mode budget pick -----------------------------------------------
 
-    def test_trial_mode_round_picks_trial_vram_budget(self, tmp_path):
+    def test_trial_mode_round_picks_trial_vram_budget(self, tmp_path, capsys):
         """plan.is_trial=True → evaluate_vram_skill receives the trial VRAM
         budget. max_rounds=2 because the agent forces the FINAL round to
         formal — we assert on the first (trial) call."""
@@ -1671,8 +1671,9 @@ class TestVramBudgetGate:
         assert len(vram_calls) == 2
         # First round runs as trial → trial vram budget.
         assert vram_calls[0]["vram_budget_gb"] == 6.0
+        assert "(mode=trial, budget=6.0 GB)" in capsys.readouterr().out
 
-    def test_formal_mode_round_picks_formal_vram_budget(self, tmp_path):
+    def test_formal_mode_round_picks_formal_vram_budget(self, tmp_path, capsys):
         """plan.is_trial=False (default) → evaluate_vram_skill receives the
         formal VRAM budget. The trial budget is ignored even when set."""
         agent, _, _, _, skill_calls, cleanup = self._make_agent()
@@ -1689,11 +1690,10 @@ class TestVramBudgetGate:
         vram_calls = [p for s, p in skill_calls if s == "evaluate_vram_skill"]
         assert len(vram_calls) == 1
         assert vram_calls[0]["vram_budget_gb"] == 24.0
+        assert "(mode=formal, budget=24.0 GB)" in capsys.readouterr().out
 
-    def test_none_budget_passes_none_to_skill(self, tmp_path):
-        """Both VRAM budgets None → skill still runs (defensive free×0.8
-        floor is enforced inside the wrapper), but the kwarg value is None
-        so the skill knows to use its fallback path."""
+    def test_none_budget_passes_none_to_skill(self, tmp_path, capsys):
+        """No operator ceiling still runs the skill with None, not a free-memory policy."""
         agent, _, _, _, skill_calls, cleanup = self._make_agent()
         try:
             agent.run(_make_input_with_budget(tmp_path))
@@ -1702,6 +1702,7 @@ class TestVramBudgetGate:
         vram_calls = [p for s, p in skill_calls if s == "evaluate_vram_skill"]
         assert len(vram_calls) == 1
         assert vram_calls[0]["vram_budget_gb"] is None
+        assert "budget=operator ceiling not supplied" in capsys.readouterr().out
 
     # --- joint short-circuit ------------------------------------------------
 
