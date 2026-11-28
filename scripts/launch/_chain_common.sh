@@ -929,7 +929,7 @@ print_chain_header() {
         echo "    Time budgets   : trial=${TRIAL_TIME_BUDGET_MINUTES:-(none)}min (${TRIAL_TIME_ADMISSION_SOURCE}), formal=${FORMAL_TIME_BUDGET_MINUTES:-(none)}min (${FORMAL_TIME_ADMISSION_SOURCE}), eval_portion=$FORMAL_EVAL_PORTION"
     fi
     if [ -n "$TRIAL_VRAM_BUDGET_GB" ] || [ -n "$FORMAL_VRAM_BUDGET_GB" ]; then
-        echo "    VRAM budgets   : trial=${TRIAL_VRAM_BUDGET_GB:-(auto)}GB, formal=${FORMAL_VRAM_BUDGET_GB:-(auto)}GB"
+        echo "    VRAM budgets   : trial=${TRIAL_VRAM_BUDGET_GB:-(auto)}GiB, formal=${FORMAL_VRAM_BUDGET_GB:-(auto)}GiB"
     fi
     if [ -n "$ADVICE" ]; then
         echo "    Advice file    : $ADVICE"
