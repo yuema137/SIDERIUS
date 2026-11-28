@@ -1,5 +1,6 @@
 """Relocating canonical authority must not leave only its UTF-8 wrapper hashed."""
 
+import inspect
 import shutil
 from pathlib import Path
 
@@ -50,6 +51,17 @@ def test_rendering_source_payload_contains_the_shared_canonical_owner(monkeypatc
     (sources,) = captured
     assert "core/canonical_json.py" in sources
     assert sources["core/canonical_json.py"] == Path(canonical_json.__file__).read_bytes()
+    # Re-exports must not move any public mechanism root outside the binding.
+    # This is deliberately three roots, not a recursive dependency graph.
+    hashed = {(ROOT / "src" / label).resolve() for label in sources}
+    for function in (
+        canonical_json.canonical_json_bytes,
+        canonical_json.canonical_sha256,
+        canonical_json.replay_json_bytes,
+    ):
+        owner = inspect.getsourcefile(inspect.unwrap(function))
+        assert owner is not None
+        assert Path(owner).resolve() in hashed
 
 
 def test_shared_owner_drift_refuses_profile_and_composed_lock_without_rewriting_archive(
