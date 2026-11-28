@@ -176,25 +176,42 @@ iteration's registry before publishing a new immutable snapshot; it never
 mutates the prior registry. Standalone callers may pass the same typed ref
 directly.
 
-### Literal measurement values in the human report
+### Literal values and metadata in the human report
 
 `agent.data_analysis.rendering.render_report_markdown` owns `report.md`
 presentation; `AnalysisRunStore.write_report` publishes that text separately
-from canonical `report.json`. A quantitative string value containing any Python
+from canonical `report.json`. A literal string containing any Python
 `splitlines()` separator, or beginning with a double quote, is displayed as an
-ASCII JSON string on its existing measurement row. Decoding that displayed
-literal with `json.loads` recovers the complete original string. Reserving a
+ASCII JSON string on its existing report line. Decoding that displayed
+literal with `json.loads` recovers the complete validated string. Reserving a
 leading quote prevents an ordinary encoded-looking string from colliding with
-the display of a multiline value. No content is truncated or removed.
+the display of a multiline value. No content is truncated or removed. The single
+consumer-local `_literal_text` owner is shared by string measurement values and
+these twelve displayed metadata slots: report ID; raw-input/historical/inspected
+asset IDs; question and finding IDs; skill and generated-program method IDs;
+measurement result key and unit; coverage population unit and split ID.
 
 Empty and other ordinary single-line strings, including Unicode and inline
 Markdown, keep their existing bytes. `None` remains `suppressed`; every
 non-string value retains `str(value)`, including booleans, signed zero,
 subnormal and non-finite floats. Canonical report values/bytes, typed protocol
 projections, scientific evidence and prior published reports are unchanged.
-This is measurement-value line-boundary containment, not general Markdown
-sanitization: identifiers, units, descriptions and narrative prose retain their
-existing rendering and are outside this repair.
+This is literal line-boundary containment, not general Markdown sanitization.
+Descriptions, summaries, statements, confidence rationale, modeling relevance
+and other intentional narrative prose retain their existing rendering. Validated
+status/mode enums and numeric counts are unchanged. Non-displayed references are
+not part of this presentation boundary. Metadata schema normalization (including
+`NonEmptyStr` whitespace normalization), equality, references and access-policy
+constraints are not changed by presentation.
+
+Report ID acceptance by the standalone typed report consumer does not imply a
+native-node identifier injection: the node derives its report ID from a request
+ID that `AnalysisRunStore` first validates as a safe path component. Generated
+program persistence likewise retains its ID checks. Unit metadata has a genuine
+native result-to-summary path: the native report builder copies the certified
+result's `quantitative_results[:32]` without rewriting units. Direct typed
+consumer coverage and producer reachability must remain distinct; this change
+does not claim a hostile full native campaign for every metadata slot.
 
 The consumer-local helper depends only on stdlib JSON; the human report does
 not import the proposer's private presentation helper or native-training
@@ -212,7 +229,12 @@ checks all line-separator families, quote collisions, short/large Unicode
 values, non-string/safe-string whole-report controls, and actual
 `DataAnalysisAgent.run` to real store publication with canonical bytes intact.
 Reverting value presentation must fail both the literal checks and real
-Markdown publication witness.
+Markdown publication witness. `test_report_metadata.py` checks every coherent
+typed metadata seam, representative separator/quote/size policies, safe whole
+report bytes and unchanged prose. `test_report_metadata_publication.py` checks
+direct report-ID publication, native unsafe-request-ID refusal, and actual
+certified-result-to-native-synthesis-to-node/store unit publication with raw
+result/report bytes intact.
 
 ## Sampling seed (issue #983)
 
