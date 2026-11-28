@@ -824,6 +824,43 @@ experiment setups and add-task's console.json writes. A waiting stale writer
 re-reads after acquisition and refuses instead of overwriting the winner.
 Manual editors or external writers that do not take this lock are outside its
 exclusion guarantee; stop concurrent writers before editing those files.
+
+`configuration_lock` owns lock-contention admission: a fixed 1.0-second console
+responsiveness budget, independent of machine capacity. Settings writes and
+setup creation create one absolute monotonic expiry before taking their
+in-process lock, then pass that same expiry to `private_file_lock`; the file
+wait does not receive a fresh budget. Thread acquisition uses its remaining
+timeout; file acquisition polls `LOCK_EX | LOCK_NB` with waits of at most
+0.02 seconds and no longer than the remaining budget. Each acquisition permits
+an immediate nonblocking attempt, including when no waiting budget remains.
+Scheduling can delay a return; this is a bound on requested contention waits,
+not a hard wall-clock completion deadline. No limit is imposed on filesystem
+open/metadata calls or on rendering, validation, reads, fsync and publication
+after admission. An admitted transaction is not cancelled partway through.
+
+Contention exhaustion raises typed `ConfigurationBusy` (`OperationFailure` code
+`configuration_busy`). Settings and setup HTTP writes return 409 with a fixed
+path-free retry message, rather than reporting invalid input or an unsafe
+folder. Setup entry reads and Settings library upload also bound their shared
+thread-lock waits; entry-read consumers use the same global 409 projection.
+`publish_task` projects busy into `AddTaskBusy`, a subtype of the existing
+`AddTaskRefused`; the add-task CLI retains exit 2 and prints retry guidance.
+This preserves existing valid request/configuration formats; no wait flag or
+browser-supplied policy is added.
+
+Setup creation acquires both locks before materializing its project directory;
+it retains the initial and final fresh CAS checks and the existing admitted
+validation/failure behavior. A busy writer does not publish target configuration
+or registry bytes; a busy setup request creates no project directory. First
+creation of the stable sibling `.lock` is an allowed coordination side effect,
+and it remains in place after refusal. Add-task `--from-bundle` may already have
+copied its package before configuration publication; the existing CLI notice
+continues to identify that unregistered package left in place. Release followed
+by retry still requires a fresh CAS snapshot; busy is never permission to
+overwrite a predecessor's completed change. Regression owners are
+`test_configuration_lock_wait.py` (actual file/thread holders, cumulative budget,
+typed projections and no-write/retry) and `test_configuration_cas.py` (fresh CAS,
+cross-process exclusion and private/no-follow stable lock validation).
 The folder listing reports `409 root_changed` when an allowlisted root is no longer
 canonical (it now contains a link or moved).
 

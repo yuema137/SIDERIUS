@@ -16,6 +16,7 @@ from tools.candidate_operations.models import OperationFailure, UnknownOperation
 from workflows.definition.source import validation_code
 
 from .boundary import RequestBoundary
+from .configuration_lock import BUSY_MESSAGE, ConfigurationBusy
 from .edited_routes import edited_router
 from .editor import editor_router, task_reference_targets
 from .files import token
@@ -136,6 +137,10 @@ def create_app(config: ConsoleConfig, settings: SettingsContext | None = None) -
     @app.exception_handler(FileNotFoundError)
     async def missing(request: Request, error: Exception):
         return error_response(404, "not_found", "operation or required resource is unavailable")
+
+    @app.exception_handler(ConfigurationBusy)
+    async def configuration_busy(request: Request, error: ConfigurationBusy):
+        return error_response(409, "configuration_busy", BUSY_MESSAGE)
 
     @app.exception_handler(OperationFailure)
     async def operation_error(request: Request, error: OperationFailure):

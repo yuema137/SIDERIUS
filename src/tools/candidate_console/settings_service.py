@@ -16,6 +16,7 @@ from pathlib import Path
 
 from tools.candidate_operations.models import OperationFailure
 
+from .configuration_lock import BUSY_MESSAGE, ConfigurationBusy, admission_deadline, thread_lock
 from .files import (
     canonical,
     config_bytes,
@@ -326,9 +327,15 @@ class ConsoleSettings:
         if not self.writable or path is None or console is None:
             raise SettingsRefusal(403, "read_only", "global settings are read-only on this console")
         payload = (request.settings.model_dump_json(indent=2) + "\n").encode()
+        deadline = admission_deadline()
         try:
-            with self._lock, private_file_lock(path):
+            with (
+                thread_lock(self._lock, deadline=deadline),
+                private_file_lock(path, deadline=deadline),
+            ):
                 durable = self._write_locked(request, path, console, payload)
+        except ConfigurationBusy:
+            raise SettingsRefusal(409, "configuration_busy", BUSY_MESSAGE) from None
         except (OSError, OperationFailure) as error:
             leftover = any(
                 "could not be removed" in note for note in getattr(error, "__notes__", ())
@@ -377,11 +384,13 @@ class ConsoleSettings:
         workspace = self.context.workspace_root
         if not self.writable or workspace is None:
             raise SettingsRefusal(403, "read_only", "global settings are read-only on this console")
-        with self._lock:
-            try:
+        try:
+            with thread_lock(self._lock):
                 return store(workspace, upload)
-            except LibraryRefused as error:
-                raise SettingsRefusal(error.status, error.code, error.message) from None
+        except ConfigurationBusy:
+            raise SettingsRefusal(409, "configuration_busy", BUSY_MESSAGE) from None
+        except LibraryRefused as error:
+            raise SettingsRefusal(error.status, error.code, error.message) from None
 
     def export(self, request: ExportRequest) -> ExportResult:
         """Write-once native-format export under the workspace; never overwrites."""

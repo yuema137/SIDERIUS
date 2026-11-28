@@ -1,6 +1,5 @@
 """Bounded private operator files; no browser-supplied paths."""
 
-import fcntl
 import os
 import stat
 from collections.abc import Iterator
@@ -10,6 +9,8 @@ from pathlib import Path
 from pydantic import TypeAdapter
 
 from tools.candidate_operations.models import OperationFailure
+
+from .configuration_lock import acquire_file_lock, admission_deadline
 
 LIMIT = 256 * 1024
 
@@ -38,12 +39,13 @@ def open_directory(path: Path) -> int:
 
 
 @contextmanager
-def private_file_lock(path: Path) -> Iterator[None]:
+def private_file_lock(path: Path, *, deadline: float | None = None) -> Iterator[None]:
     """Serialize cooperating CAS writers on a stable sibling inode, never the replaced file.
 
     The lock is owned mode 0600, opened through no-follow parents and never unlinked.
     Manual editors must participate in this protocol to share its exclusion guarantee.
     """
+    expiry = admission_deadline() if deadline is None else deadline
     directory = open_directory(canonical(str(path.parent)))
     try:
         descriptor = os.open(
@@ -65,7 +67,7 @@ def private_file_lock(path: Path) -> Iterator[None]:
             raise OperationFailure(
                 "configuration", "configuration lock requires an owned private file"
             )
-        fcntl.flock(descriptor, fcntl.LOCK_EX)
+        acquire_file_lock(descriptor, deadline=expiry)
         yield
     finally:
         os.close(descriptor)
