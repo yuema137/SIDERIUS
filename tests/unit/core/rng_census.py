@@ -155,7 +155,11 @@ def _imports_torch(tree: ast.Module) -> bool:
             a.name.split(".")[0] == "torch" for a in node.names
         ):
             return True
-        if isinstance(node, ast.ImportFrom) and (node.module or "").split(".")[0] == "torch":
+        if (
+            isinstance(node, ast.ImportFrom)
+            and node.level == 0
+            and (node.module or "").split(".")[0] == "torch"
+        ):
             return True
     return False
 
@@ -178,62 +182,147 @@ def _dotted_module(module: str) -> str:
     return ".".join(parts[:-1] if parts[-1] == "__init__" else parts)
 
 
-def _imported(tree: ast.Module, module: str) -> set[str]:
-    """Every module name ``tree`` imports (relative imports resolved), at any depth."""
-    package = _dotted_module(module).split(".")
-    if not module.endswith("__init__.py"):
+@dataclass(frozen=True, order=True)
+class _Module:
+    root: Path
+    relative: Path
+
+    @property
+    def path(self) -> Path:
+        return self.root / self.relative
+
+
+@dataclass(frozen=True)
+class _Import:
+    name: str
+    root: Path | None = None  # relative imports stay in the importer's physical tree
+
+
+def _from_base(node: ast.ImportFrom, module: _Module) -> _Import | None:
+    if not node.level:
+        return _Import(node.module or "")
+    package = _dotted_module(module.relative.as_posix()).split(".")
+    if module.relative.name != "__init__.py":
         package = package[:-1]
-    names: set[str] = set()
+    if node.level > len(package):
+        return None
+    prefix = package[: len(package) - node.level + 1]
+    return _Import(".".join([*prefix, node.module] if node.module else prefix), module.root)
+
+
+def _imported(tree: ast.Module, module: _Module) -> set[_Import]:
+    """Conservative static imports at every depth, with physical relative anchors."""
+    names: set[_Import] = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
-            names.update(alias.name for alias in node.names)
+            names.update(_Import(alias.name) for alias in node.names)
         elif isinstance(node, ast.ImportFrom):
-            base = node.module or ""
-            if node.level:
-                prefix = package[: len(package) - node.level + 1]
-                base = ".".join([*prefix, base] if base else prefix)
-            names.add(base)
-            names.update(f"{base}.{alias.name}" for alias in node.names)
+            base = _from_base(node, module)
+            if base is not None:
+                names.add(base)
+                names.update(
+                    _Import(f"{base.name}.{alias.name}", base.root) for alias in node.names
+                )
     return names
 
 
-def _reaches_torch(graph: dict[str, set[str]]) -> set[str]:
-    """Modules that import torch directly or through any chain of ``src`` modules."""
-    reached = {
-        name for name, imports in graph.items() if any(i.split(".")[0] == "torch" for i in imports)
-    }
+def _resolve_import(name: str, roots: tuple[Path, ...]) -> set[_Module]:
+    """Resolve only local Python paths and their initializers, never import code.
+
+    An earlier regular package owns its descendants; namespace directories can
+    continue in later roots. Missing members still retain imported parent inits.
+    """
+    locations = [(root, Path()) for root in roots]
+    modules: set[_Module] = set()
+    for part in name.split("."):
+        namespaces: list[tuple[Path, Path]] = []
+        for root, parent in locations:
+            relative = parent / part
+            initializer = relative / "__init__.py"
+            if (root / initializer).is_file():
+                modules.add(_Module(root, initializer))
+                namespaces = [(root, relative)]
+                break
+            if (root / relative.with_suffix(".py")).is_file():
+                modules.add(_Module(root, relative.with_suffix(".py")))
+                return modules
+            if (root / relative).is_dir():
+                namespaces.append((root, relative))
+        locations = namespaces
+        if not locations:
+            break
+    return modules
+
+
+def _tree(module: _Module, trees: dict[Path, ast.Module]) -> ast.Module:
+    if module.path not in trees:
+        trees[module.path] = ast.parse(
+            module.path.read_text(encoding="utf-8"), filename=str(module.path)
+        )
+    return trees[module.path]
+
+
+def _import_graph(
+    entries: set[_Module], roots: tuple[Path, ...], trees: dict[Path, ast.Module]
+) -> tuple[dict[_Module, set[_Module]], set[_Module]]:
+    """Read only the finite local dependency closure of the selected entries."""
+    graph: dict[_Module, set[_Module]] = {}
+    direct_torch: set[_Module] = set()
+    resolved: dict[tuple[str, tuple[Path, ...]], set[_Module]] = {}
+    pending = sorted(entries)
+    while pending:
+        module = pending.pop()
+        if module in graph:
+            continue
+        tree = _tree(module, trees)
+        dependencies: set[_Module] = set()
+        for imported in sorted(_imported(tree, module), key=lambda ref: (ref.name, str(ref.root))):
+            lookup = (imported.name, (imported.root,) if imported.root is not None else roots)
+            if lookup not in resolved:
+                resolved[lookup] = _resolve_import(*lookup)
+            dependencies.update(resolved[lookup])
+        graph[module] = dependencies
+        if _imports_torch(tree):
+            direct_torch.add(module)
+        pending.extend(sorted(dependencies - graph.keys()))
+    return graph, direct_torch
+
+
+def _reaches_torch(graph: dict[_Module, set[_Module]], direct_torch: set[_Module]) -> set[_Module]:
+    reached = set(direct_torch)
     changed = True
     while changed:
         changed = False
-        for name, imports in graph.items():
-            if name not in reached and any(
-                target in reached or any(t in reached for t in _parents(target))
-                for target in imports
-            ):
-                reached.add(name)
+        for module, dependencies in graph.items():
+            if module not in reached and dependencies & reached:
+                reached.add(module)
                 changed = True
     return reached
 
 
-def _parents(name: str) -> list[str]:
-    parts = name.split(".")
-    return [".".join(parts[:i]) for i in range(1, len(parts))]
+def census(
+    root: Path = SRC, *, import_roots: tuple[Path, ...] | None = None
+) -> tuple[set[Site], set[str]]:
+    """Report only this root's RNG sites and unseeded torch-reaching entries.
 
-
-def census(root: Path = SRC) -> tuple[set[Site], set[str]]:
-    """RNG call sites, and process entries reaching torch (directly or through
-    any ``src`` import chain) that never seed."""
+    Lookup roots define an explicit static analysis namespace, not sys.path.
+    Omission keeps a standalone tree isolated; dependencies are AST readers
+    only, never additional reported sites or process entries.
+    """
+    root = root.resolve()
+    roots = (root,) if import_roots is None else tuple(path.resolve() for path in import_roots)
     sites: set[Site] = set()
-    graph: dict[str, set[str]] = {}
-    unseeded_entries: set[str] = set()
+    entries: set[_Module] = set()
+    trees: dict[Path, ast.Module] = {}
     for path in sorted(root.rglob("*.py")):
-        module = path.relative_to(root).as_posix()
-        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-        visitor = _Visitor(module, _aliases(tree))
+        module = _Module(root, path.relative_to(root))
+        name = module.relative.as_posix()
+        tree = _tree(module, trees)
+        visitor = _Visitor(name, _aliases(tree))
         visitor.visit(tree)
         sites |= visitor.sites
-        graph[_dotted_module(module)] = _imported(tree, module)
-        if _is_entry(tree, module) and not visitor.calls & _ENTRY_SEEDERS:
-            unseeded_entries.add(module)
-    reached = _reaches_torch(graph)
-    return sites, {m for m in unseeded_entries if _dotted_module(m) in reached}
+        if _is_entry(tree, name) and not visitor.calls & _ENTRY_SEEDERS:
+            entries.add(module)
+    graph, direct_torch = _import_graph(entries, roots, trees)
+    reached = _reaches_torch(graph, direct_torch)
+    return sites, {module.relative.as_posix() for module in entries & reached}
