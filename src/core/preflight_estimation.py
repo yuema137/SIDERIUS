@@ -53,6 +53,8 @@ def estimation_assembly_digest() -> str:
         root / name
         for name in (
             "core/preflight_observations.py",
+            "core/training_seeds.py",
+            "core/seeding.py",
             "core/generated_artifact_name.py",
             "core/runtime_control/gpu_measurement_hold.py",
             "core/inference_preflight_policy.py",
@@ -99,6 +101,7 @@ def estimation_assembly_digest() -> str:
             "ml_models/plugin_loader.py",
             "ml_models/loss_plugin_loader.py",
             "nodes/ml_hyperparameter_tune_agent/execution.py",
+            "nodes/ml_hyperparameter_tune_agent/probe_data.py",
             "nodes/ml_hyperparameter_tune_agent/phase_admission.py",
             "nodes/ml_hyperparameter_tune_agent/ml_hyperparameter_tune_agent.py",
             "nodes/ml_hyperparameter_tune_agent/runtime.py",
@@ -119,8 +122,14 @@ def estimation_assembly_digest() -> str:
             "core/preflight_estimation.py",
             "core/planner_strategy_identity.py",
             "agent/schemas/preflight.py",
+            "agent/schemas/model_io_contract.py",
+            "agent/skills/model_io_probe_skill.py",
+            "agent/skills/model_output_geometry.py",
+            "agent/skills/training_skill/estimator.py",
             "workflows/task_composition.py",
             "execute_tools/task_probe_batch.py",
+            "execute_tools/task_data_path.py",
+            "execute_tools/evaluation_execution.py",
             "execute_tools/train_engine_sandbox.py",
             "ml_models/models_format_sandbox.py",
         )

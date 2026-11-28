@@ -240,16 +240,47 @@ def test_generated_name_guard_bytes_remain_in_assembly_identity(monkeypatch):
     assert providers.estimation_assembly_digest() != before
 
 
-@pytest.mark.parametrize("helper_name", ["tuner_preparation", "plugin_staging"])
-def test_tuner_helper_change_invalidates_real_identity_and_unqualified_profile(
-    tmp_path, monkeypatch, helper_name
+@pytest.mark.parametrize(
+    "helper_path",
+    [
+        "workflows/tuner_preparation.py",
+        "workflows/plugin_staging.py",
+        "nodes/ml_hyperparameter_tune_agent/probe_data.py",
+        "core/training_seeds.py",
+        "core/seeding.py",
+        "execute_tools/task_data_path.py",
+        "execute_tools/evaluation_execution.py",
+        "agent/schemas/model_io_contract.py",
+        "agent/skills/model_io_probe_skill.py",
+        "agent/skills/model_output_geometry.py",
+        "agent/skills/training_skill/estimator.py",
+    ],
+)
+def test_probe_helper_change_invalidates_identity_profile_and_run_lock(
+    tmp_path, monkeypatch, helper_path
 ):
     """A relocated helper must change real provenance and refuse an old qualifier.
 
     Unlike the generic refusal test, this mutates source bytes at the existing
     file-read seam and leaves the digest algorithm and identity owners intact.
     """
-    helper = Path(providers.__file__).resolve().parents[1] / f"workflows/{helper_name}.py"
+    from core.run_invariants import RunInvariants, RunInvariantsViolation, ensure_run_invariants
+    from workflows.task_composition import compose_run_task_bindings
+
+    root = Path(__file__).resolve().parents[3]
+    task = tmp_path / "task"
+    shutil.copytree(root / "tests/fixtures/step10_p1/fourth_task", task)
+    manifest = str(task / "composition.yaml")
+    before = compose_run_task_bindings(manifest)
+    locked = RunInvariants(
+        resolved_data_scope=[1],
+        health_gate_enabled=False,
+        health_config_sha256=None,
+        task_composition_fingerprint=before.semantic_fingerprint,
+    )
+    workspace = str(tmp_path / "workspace")
+    assert ensure_run_invariants(workspace, locked) == "created"
+    helper = Path(providers.__file__).resolve().parents[1] / helper_path
     native_before = providers.resolve_preflight_estimator().identity()
     external = profile(tmp_path)
     original_read = Path.read_bytes
@@ -266,6 +297,13 @@ def test_tuner_helper_change_invalidates_real_identity_and_unqualified_profile(
     )
     with pytest.raises(ValueError, match="not qualified"):
         external.identity()
+    after = compose_run_task_bindings(manifest)
+    assert after.semantic_fingerprint != before.semantic_fingerprint
+    with pytest.raises(RunInvariantsViolation, match="task_composition_fingerprint"):
+        ensure_run_invariants(
+            workspace,
+            locked.model_copy(update={"task_composition_fingerprint": after.semantic_fingerprint}),
+        )
 
 
 def test_extracted_plan_recovery_remains_in_assembly_identity(monkeypatch):
