@@ -182,7 +182,7 @@ directly.
 presentation; `AnalysisRunStore.write_report` publishes that text separately
 from canonical `report.json`. A literal string containing any Python
 `splitlines()` separator, or beginning with a double quote, is displayed as an
-ASCII JSON string on its existing measurement row. Decoding that displayed
+ASCII JSON string on its existing report line. Decoding that displayed
 literal with `json.loads` recovers the complete validated string. Reserving a
 leading quote prevents an ordinary encoded-looking string from colliding with
 the display of a multiline value. No content is truncated or removed. The single
