@@ -324,7 +324,8 @@ NATIVE_PLANNER_IDENTITY_PIN = {
     "version": "1",
     # #1504 changes shared reflector SYSTEM advice in the same prompts owner.
     "content_sha256": "44436a50157b1934abdcada7ef9eef14fd2d2e99dce2fdb02f130fed209f66d8",
-    "assembly_sha256": "4acc24ec0b66e5d555633938b39691b647e577ce613cd9582245d876cef8878f",
+    # #1504's single-file USER renderer changes assembly, not prompts.py content.
+    "assembly_sha256": "fd83a299802887aab88a2fefa278abd615e3134930f4eeb112ddcc7f2afc2ca9",
 }
 
 
