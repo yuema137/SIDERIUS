@@ -132,8 +132,9 @@ def _single_line_label(label: str) -> str:
 
     The one presentation owner for contributor names, contribution IDs, source
     names, citation labels and Data Analysis identifiers (report reference,
-    question, finding, method, result key and unit) on every proposal evidence
-    surface (#1462, #1465, #1497). Labels containing a line break, or starting with a double quote,
+    question, finding, method, result key and unit), plus literal string
+    measurement values, on every proposal evidence surface (#1462, #1465,
+    #1497, #1505). Labels containing a line break, or starting with a double quote,
     render as JSON strings; every other label, including the empty string,
     keeps its bytes. Evidence prose is never passed through here.
     """
@@ -281,7 +282,10 @@ def render_data_analysis_evidence(evidence) -> str:
     prompts retain their legacy shape.  The renderer never opens report or
     skill artifact references.  Identifier labels pass through
     ``_single_line_label`` so a line separator inside one cannot forge a
-    bullet or heading; summaries, statements and descriptions stay prose.
+    bullet or heading. Literal string measurement values use that same owner;
+    non-string values retain their original formatting. Summaries, statements
+    and descriptions stay prose. This contains line boundaries, not arbitrary
+    inline Markdown or instructions in evidence.
     """
 
     if evidence is None:
@@ -316,9 +320,12 @@ def render_data_analysis_evidence(evidence) -> str:
         lines.append(f"  Methods: {', '.join(methods)}")
         for measurement in finding.get("quantitative_evidence", []):
             unit = f" {_single_line_label(measurement['unit'])}" if measurement.get("unit") else ""
+            value = measurement["value"]
+            if isinstance(value, str):
+                value = _single_line_label(value)
             lines.append(
                 f"  Measurement {_single_line_label(measurement['result_key'])}: "
-                f"{measurement['value']}{unit} ({measurement['description']})"
+                f"{value}{unit} ({measurement['description']})"
             )
     for limitation in evidence.get("limitations", []):
         lines.append(f"- Limitation: {limitation}")

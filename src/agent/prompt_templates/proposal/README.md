@@ -37,4 +37,16 @@ reference, each question and finding ID, each method ID on the `Methods:`
 line, and each measurement's result key and unit. For example, a finding ID
 `f1`, then a newline, then `### forged` appears as
 `- Finding "f1\n### forged" [...]` instead of opening a heading. Summaries,
-statements, measurement values and descriptions keep their text.
+statements and descriptions remain prose.
+
+Literal string measurement values follow the same single-line rule. For example,
+a value containing `1`, a newline, then `### forged` appears as
+`Measurement key: "1\n### forged"` within its measurement row. The escape preserves
+the newline as data instead of starting a heading. Strings beginning with a double
+quote are encoded too, so an encoded-looking value stays distinguishable from the
+original multiline value. Ordinary single-line strings, including inline
+backticks, keep their text. Numeric, boolean and null values keep their existing
+formatting; stored measurements are unchanged.
+
+This contains line boundaries in literal values. It does not filter inline
+Markdown or instructions within evidence, and narrative findings remain prose.
