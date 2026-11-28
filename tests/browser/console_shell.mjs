@@ -18,6 +18,9 @@ const server = spawn(process.env.EDITOR_PYTHON, ['-m', 'tests.browser.workflow_e
 let errors = ''; server.stderr.on('data', chunk => {errors += chunk;});
 const loopRun = '12121212-1212-4212-8212-121212121212';
 const prepared = '34343434-3434-4434-8434-343434343434';
+// OutcomeEvidence counts verified completed receipts, not the requested loop bound.
+const completedOutcome = {validation_passed: true, failed_phases: [], completed_iterations: 3};
+let includeOutcome = true;
 let browser;
 try {
   const metadata = await waitForMetadata(server, {timeoutMs: 15000});
@@ -55,7 +58,7 @@ try {
       assert.equal(url.searchParams.get('limit'), '50');
       return reply({operations: [
         {operation_id: loopRun, kind: 'candidate', run_name: 'candidate', project_id: 'five_node', admitted_at: '2026-10-27T15:00:00+00:00',
-          state: 'completed', native_status: 'completed', loop: {final_iteration: 3, attempted_iterations: 3}},
+          state: 'completed', native_status: 'completed', outcome: includeOutcome ? completedOutcome : null, loop: {final_iteration: 3, attempted_iterations: 3}},
         {operation_id: prepared, kind: 'prepare', run_name: 'example', project_id: null, admitted_at: '2026-10-26T09:00:00+00:00',
           state: 'completed', native_status: 'prepared'},
       ], unreadable: 1, examined: 3, incomplete: false});
@@ -70,7 +73,7 @@ try {
     assert.ok([loopRun, prepared].includes(id), 'Only listed operations are opened: ' + url.pathname);
     return reply({operation_id: id, kind: id === loopRun ? 'candidate' : 'prepare', request_digest: 'a'.repeat(64), observed_at: 'fixture', state: 'completed',
       process: {status: 'exited', reason: 'observed'}, finishing: false, receipt_available: true, native_status: id === loopRun ? 'completed' : 'prepared',
-      native_id: 'fixture-run', validation_passed: true, reason: 'native_terminal', ...(id === loopRun ? {loop: {final_iteration: 3, attempted_iterations: 3}} : {})});
+      native_id: 'fixture-run', validation_passed: true, reason: 'native_terminal', ...(id === loopRun ? {outcome: includeOutcome ? completedOutcome : null, loop: {final_iteration: 3, attempted_iterations: 3}} : {})});
   });
   const left = selector => page.locator(selector).first().evaluate(element => element.getBoundingClientRect().left);
 
@@ -139,6 +142,15 @@ try {
   assert.equal(await items.count(), 2);
   assert.match(await items.nth(0).textContent(), /five_node · candidate/);
   assert.match(await items.nth(0).textContent(), /3 of 3 iterations/);
+  assert.match(await items.nth(0).textContent(), /3 of 3 iterations completed/);
+  // A requested maximum is not completion evidence, even for a terminal operation.
+  includeOutcome = false;
+  await page.locator('#operations-refresh').click();
+  await items.nth(0).filter({hasText: 'loop up to 3 iterations'}).waitFor();
+  assert.doesNotMatch(await items.nth(0).textContent(), /3 of 3 iterations/);
+  includeOutcome = true;
+  await page.locator('#operations-refresh').click();
+  await items.nth(0).filter({hasText: '3 of 3 iterations completed'}).waitFor();
   assert.match(await page.locator('#operations-status').textContent(), /1 record could not be verified/);
   assert.ok(Math.abs((await left('#view-monitor .operations-panel')) - (await left('nav.actions a'))) <= 2, 'Monitor content aligns with nav');
   await items.nth(0).locator('a').click();
