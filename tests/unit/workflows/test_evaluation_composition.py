@@ -332,15 +332,21 @@ def test_defaulted_schema_extension_keeps_evaluation_identity():
 def test_scoring_child_cannot_bypass_launch_capability_guard(task, monkeypatch):
     """Direct scoring entry must not ignore an evaluation declared by its manifest."""
     close_capability(monkeypatch, "feasibility constraints")
-    from workflows.task_composition import compose_metric_from_manifest
+    from workflows.task_composition import (
+        compose_declared_scoring_evaluation,
+        compose_metric_from_manifest,
+    )
 
     compose(task, declaration(task))
     assert compose_metric_from_manifest(str(task / "composition.yaml")).spec.id
+    assert compose_declared_scoring_evaluation(str(task / "composition.yaml")) is not None
     spec = formula(declaration(task))
     spec["constraints"] = [{"component": "quality", "op": ">=", "threshold": 1.0}]
     compose(task, spec)
     with pytest.raises(TaskCompositionError, match="feasibility constraints"):
         compose_metric_from_manifest(str(task / "composition.yaml"))
+    with pytest.raises(TaskCompositionError, match="feasibility constraints"):
+        compose_declared_scoring_evaluation(str(task / "composition.yaml"))
 
 
 def test_rubric_resolution_pins_content_and_never_enters_formula(task):

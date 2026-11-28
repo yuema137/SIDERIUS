@@ -2436,7 +2436,7 @@ class ScoringChildComposition:
 class _ScoringManifest:
     """One scoring child's manifest, opened once (#1546).
 
-    Held only inside :func:`_scoring_composition`, while the manifest's code
+    Held only inside the scoring composition context, while the manifest's code
     package is active, so every declaration composes against the same package.
     """
 
@@ -2451,21 +2451,31 @@ class _ScoringManifest:
         )
         return composed
 
+    def evaluation_bindings(self) -> ScoringChildComposition:
+        """Resolve evaluation and apply the same runtime admission for every caller."""
+        from workflows.evaluation_composition import compose_evaluation, require_evaluation_runtime
+
+        secondaries = self.secondaries()
+        judge_task, _ = _compose_judge_task(self.raw, self.directory)
+        evaluation = compose_evaluation(
+            self.raw,
+            self.directory,
+            {m.spec.id: m.spec for m in (self.metric, *secondaries)},
+            judge_task,
+        )
+        require_evaluation_runtime(evaluation)
+        return ScoringChildComposition(
+            metric=self.metric, evaluation=evaluation, secondary_metrics=secondaries
+        )
+
 
 @contextmanager
-def _scoring_composition(manifest_path: str) -> Iterator[_ScoringManifest]:
-    """The one owner of the scoring child's composition sequence (#1546).
-
-    Reads the manifest, enters its code package and composes the primary
-    metric, refusing a primary the local scoring child cannot evaluate. Both
-    scoring-child entries (:func:`compose_scoring_child_bindings` and
-    :func:`compose_scoring_secondary_metrics`) compose through it, and neither
-    resolves candidate model/loss plugins or other training declarations.
-    """
+def _scoring_composition_from_raw(
+    raw: dict[str, Any], resolved_manifest: str
+) -> Iterator[_ScoringManifest]:
+    """Compose one already-read scoring snapshot within its code package."""
     from execute_tools.evaluation_metric import EvaluationMetric
 
-    resolved_manifest = os.path.abspath(manifest_path)
-    raw = _read_manifest(resolved_manifest)
     directory = os.path.dirname(resolved_manifest)
     with composition_package(raw.get("code_package"), directory):
         metric, _, _ = _compose_metric(_section(raw, "metric", resolved_manifest), directory)
@@ -2474,6 +2484,15 @@ def _scoring_composition(manifest_path: str) -> Iterator[_ScoringManifest]:
                 "this metric requires complete candidate evaluation, not the local scoring child"
             )
         yield _ScoringManifest(raw=raw, directory=directory, metric=metric)
+
+
+@contextmanager
+def _scoring_composition(manifest_path: str) -> Iterator[_ScoringManifest]:
+    """Read once and compose scoring declarations, without model/training plugins."""
+    resolved_manifest = os.path.abspath(manifest_path)
+    raw = _read_manifest(resolved_manifest)
+    with _scoring_composition_from_raw(raw, resolved_manifest) as manifest:
+        yield manifest
 
 
 def compose_scoring_secondary_metrics(manifest_path: str) -> tuple[EvaluationMetric, ...]:
@@ -2519,25 +2538,24 @@ def compose_scoring_child_bindings(
             run MUST NOT silently score with TIDMAD's metric; that is the
             C-P56-1 failure class one layer down.
     """
-    from workflows.evaluation_composition import compose_evaluation, require_evaluation_runtime
-
-    composition: ScoringChildComposition | None = None
     with _scoring_composition(manifest_path) as manifest:
-        metric = manifest.metric
-        if "evaluation" in manifest.raw:
-            secondaries = manifest.secondaries()
-            judge_task, _ = _compose_judge_task(manifest.raw, manifest.directory)
-            evaluation = compose_evaluation(
-                manifest.raw,
-                manifest.directory,
-                {m.spec.id: m.spec for m in (metric, *secondaries)},
-                judge_task,
-            )
-            require_evaluation_runtime(evaluation)
-            composition = ScoringChildComposition(
-                metric=metric, evaluation=evaluation, secondary_metrics=secondaries
-            )
-    return metric, composition
+        composition = manifest.evaluation_bindings() if "evaluation" in manifest.raw else None
+        return manifest.metric, composition
+
+
+def compose_declared_scoring_evaluation(manifest_path: str) -> ScoringChildComposition | None:
+    """Compose declared scoring evaluation from one canonical manifest snapshot.
+
+    Omission returns before constructing the primary metric or entering its code
+    package. A present declaration (including null) follows the scoring child's
+    evaluation validation and runtime admission; failures are never absence.
+    """
+    resolved_manifest = os.path.abspath(manifest_path)
+    raw = _read_manifest(resolved_manifest)
+    if "evaluation" not in raw:
+        return None
+    with _scoring_composition_from_raw(raw, resolved_manifest) as manifest:
+        return manifest.evaluation_bindings()
 
 
 def _load_declared_dataset_profile(

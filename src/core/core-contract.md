@@ -236,11 +236,14 @@ paper, or resume compatibility.
 When the bound manifest (`active_task_manifest_path`) declares a formula
 `evaluation` selection, `StubSandbox.execute_scoring` returns formula evidence
 from `core.pseudo_scoring.synthetic_formula_scoring`. It composes that manifest
-through `compose_scoring_child_bindings`, as the scoring child does, draws one
+through `compose_declared_scoring_evaluation`, sharing the scoring child's
+canonical composition and runtime admission, draws one
 synthetic scalar per primary/secondary source metric, and passes them through
 `execute_tools.evaluation_child.aggregate_child_outcome`; it implements no
-aggregation arithmetic. A manifest without an `evaluation` key is detected from
-its raw YAML and never re-composed. A formula-referenced metric draws inside its
+aggregation arithmetic. A manifest without an `evaluation` key returns after
+one canonical manifest read, before constructing a metric. A declared evaluation
+uses that same snapshot; explicit null is rejected by canonical evaluation
+validation. A formula-referenced metric draws inside its
 term's `[lower, upper]`, so `refuse` terms accept it; an unreferenced metric,
 and the primary's nine-value `per_sample`, keep the legacy synthetic band. Success adds `evaluation_result`, `metric_result` and
 the secondary result lists; `denoising_score` is the effective aggregate and
