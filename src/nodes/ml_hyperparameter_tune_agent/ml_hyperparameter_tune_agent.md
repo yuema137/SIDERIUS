@@ -645,6 +645,30 @@ rejected as a misconfiguration rather than assumed):
 Headroom is a measured fact, not a posture — a trial run does not get to
 disbelieve arithmetic.
 
+`core.runtime_control.admission` owns the existing GPU-admission reason domain
+and resource/evidence-gap classification. `ADMISSION_REASONS` derives its ordered
+tuple from `AdmissionReason`; `RESOURCE_REJECTIONS` retains the resource verdicts,
+and `EVIDENCE_GAP_REJECTIONS` is the remaining declared domain. The public tuner
+`records.RESOURCE_ADMISSION_REASONS` remains an alias with the same tuple order.
+Records project that classification into their existing
+`skipped_resource_admission` / `skipped_infrastructure_failure` statuses;
+`prephase_admission` uses the same evidence-gap category for
+`STOP_MEASUREMENT_UNAVAILABLE`, retaining `STOP_OVER_CAP` for resource refusal.
+These are separate output vocabularies over one classification, not separate
+copies of reason membership.
+
+The provider reason `llm_provider_unavailable` remains outside `AdmissionReason`
+and the resource-record builder's accepted domain, while sharing the existing
+infrastructure status through its explicit provider entry. Unknown resource
+record reasons still refuse; reason validation, enforcement, retry and resource
+arithmetic are unchanged. Existing record serialization and status spellings
+are preserved. Admission and prephase source bytes already participate in the
+estimator assembly identity: source refactoring changes that identity even when
+all current records and dispositions match. An old qualified estimator or
+workspace lock must continue to refuse a changed binding; retain the original
+framework/environment/profile for historical reproduction or qualify a fresh
+binding/workspace, without rewriting archived locks or evidence.
+
 **An LLM or provider failure is infrastructure too** (F-SCANF-2). The
 `skipped_infrastructure_failure` status and its reason vocabulary existed
 and were correct, but the map covered only admission reasons, so a provider

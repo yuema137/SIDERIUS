@@ -38,7 +38,11 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict
 
-from core.runtime_control.admission import AdmissionDecision, evaluate_gpu_admission
+from core.runtime_control.admission import (
+    EVIDENCE_GAP_REJECTIONS,
+    AdmissionDecision,
+    evaluate_gpu_admission,
+)
 from core.runtime_control.gpu_measurement_classifier import classify_measurement
 from core.runtime_control.gpu_measurement_runner import PrephaseMeasurementRun
 from core.runtime_control.gpu_requirement import (
@@ -86,9 +90,7 @@ _OUTCOME_DISPOSITION: dict[str, PrephaseDisposition] = {
 
 #: PR B refusal statuses that mean "no requirement could be established"
 #: rather than "the device cannot hold this".
-_UNAVAILABLE_REFUSALS = frozenset(
-    {"policy_unavailable", "measurement_unavailable", "environment_headroom_unproven"}
-)
+_UNAVAILABLE_REFUSALS = EVIDENCE_GAP_REJECTIONS
 
 
 class PrephaseAdmissionOutcome(BaseModel):
