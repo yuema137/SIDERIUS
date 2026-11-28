@@ -57,6 +57,15 @@ filesystem work cannot be hard-interrupted by the cooperative deadline.
 
 ## Failure and persistence
 
+When a protection stop precedes missing inference acknowledgement, its specific
+reason remains the public message and terminal receipt detail if startup recorded
+no error. A recorded startup error keeps its existing precedence; an explicitly
+empty error string retains the legacy generic missing-ACK fallback. Missing ACK
+without a protection stop also keeps that fallback. All paths remain aborted;
+typed evidence, child output/return code and appended cleanup failures retain
+their existing handling. This diagnostic priority does not alter observation
+freshness, authorization, process visibility or phase budgets.
+
 Each attempt has a unique token; phase measurement and terminal files use durable
 write-once publication below the executor's existing run directory:
 
