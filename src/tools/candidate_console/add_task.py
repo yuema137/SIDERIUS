@@ -48,6 +48,7 @@ from core.gpu_devices import declared_providers, gpu_node_examples
 from tools.candidate_operations.models import OperationFailure
 from tools.workspace_sandbox.gpu import host_gpu_devices
 
+from .configuration_lock import BUSY_MESSAGE, ConfigurationBusy
 from .error_messages import console_error_message
 from .files import canonical, config_bytes, private_file_lock
 from .models import ConsoleConfig
@@ -91,6 +92,12 @@ class AddTaskRequest:
     preparation_timeout_seconds: float = STARTER_VALUES.preparation_timeout_seconds
     candidate_timeout_seconds: float = STARTER_VALUES.candidate_timeout_seconds
     external: bool = False
+
+
+class AddTaskBusy(AddTaskRefused):
+    """Cooperative configuration admission exhausted its contention budget."""
+
+    code = "configuration_busy"
 
 
 @dataclass(frozen=True)
@@ -308,16 +315,19 @@ def publish_task(plan: TaskPlan) -> None:
     """Compare-and-swap on the bytes ``plan_task`` read, then an atomic 0600 replace."""
     from .settings_service import _publish_private
 
-    with private_file_lock(plan.config_path):
-        try:
-            current = config_bytes(str(plan.config_path))
-        except (OSError, OperationFailure):
-            current = None
-        if current != plan.read_bytes:
-            raise AddTaskRefused(
-                "console.json changed since add-task read it; nothing was written, run add-task again"
-            )
-        _publish_private(plan.config_path, plan.payload)
+    try:
+        with private_file_lock(plan.config_path):
+            try:
+                current = config_bytes(str(plan.config_path))
+            except (OSError, OperationFailure):
+                current = None
+            if current != plan.read_bytes:
+                raise AddTaskRefused(
+                    "console.json changed since add-task read it; nothing was written, run add-task again"
+                )
+            _publish_private(plan.config_path, plan.payload)
+    except ConfigurationBusy:
+        raise AddTaskBusy(BUSY_MESSAGE) from None
 
 
 def create_folders(plan: TaskPlan) -> None:

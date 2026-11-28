@@ -40,6 +40,7 @@ from tools.workflow_preview.models import PreviewModel
 from workflows.definition import ReusableTaskReferences, TaskBinding
 
 from .config_errors import MissingConfigFile
+from .configuration_lock import BUSY_MESSAGE, ConfigurationBusy, admission_deadline, thread_lock
 from .error_messages import console_error_message
 from .files import open_directory, private_bytes, private_file_lock
 from .models import ConsoleConfig, TaskChoice
@@ -194,7 +195,7 @@ class SetupStore:
         return store
 
     def entries(self) -> tuple[SetupEntry, ...]:
-        with self._lock:
+        with thread_lock(self._lock):
             return tuple(self._entries.values())
 
     @property
@@ -224,30 +225,41 @@ class SetupStore:
             ReusableTaskReferences(manifest=task.task_manifest, data_root=task.data_root),
             accepted_binding(task),
         ).encode()
-        with self._lock:
-            self._check_unchanged(workspace, created=None)
-            registry = SetupRegistry(config, self)
-            setup_id = _materialize(workspace, request.label, registry, source)
-            created = f"{PROJECTS}/{setup_id}/"
-            try:
-                check_setup_project(setup_project(workspace, setup_id), config)
-            except (OSError, ValueError) as error:
-                raise SetupRefused(
-                    409,
-                    "invalid_setup",
-                    f"the setup folder failed validation ({console_error_message(error)}); {created} was left in place",
-                ) from None
-            entry = SetupEntry(
-                setup_id=setup_id,
-                task_id=task.task_id,
-                label=request.label,
-                origin="blank"
-                if request.template_id is None
-                else TemplateOrigin(template_id=request.template_id),
-                created_at=datetime.now(UTC),
-            )
-            self._publish(workspace, entry, created)
-            self._entries[setup_id] = entry
+        deadline = admission_deadline()
+        try:
+            with (
+                thread_lock(self._lock, deadline=deadline),
+                private_file_lock(registry_path(workspace), deadline=deadline),
+            ):
+                self._check_unchanged(workspace, created=None)
+                registry = SetupRegistry(config, self)
+                setup_id = _materialize(workspace, request.label, registry, source)
+                created = f"{PROJECTS}/{setup_id}/"
+                try:
+                    check_setup_project(setup_project(workspace, setup_id), config)
+                except (OSError, ValueError) as error:
+                    raise SetupRefused(
+                        409,
+                        "invalid_setup",
+                        f"the setup folder failed validation ({console_error_message(error)}); {created} was left in place",
+                    ) from None
+                entry = SetupEntry(
+                    setup_id=setup_id,
+                    task_id=task.task_id,
+                    label=request.label,
+                    origin="blank"
+                    if request.template_id is None
+                    else TemplateOrigin(template_id=request.template_id),
+                    created_at=datetime.now(UTC),
+                )
+                self._publish(workspace, entry, created)
+                self._entries[setup_id] = entry
+        except ConfigurationBusy:
+            raise SetupRefused(409, "configuration_busy", BUSY_MESSAGE) from None
+        except (OSError, OperationFailure):
+            raise SetupRefused(
+                409, "unavailable", f"settings/{SETUPS_FILE} is unavailable; nothing was registered"
+            ) from None
         return entry
 
     def _check_unchanged(self, workspace: Path, *, created: str | None) -> None:
@@ -272,9 +284,9 @@ class SetupStore:
         document = SetupsFile(schema_version=SETUPS_SCHEMA, setups=(*self._entries.values(), entry))
         payload = (document.model_dump_json(indent=2) + "\n").encode()
         try:
-            with private_file_lock(registry_path(workspace)):
-                self._check_unchanged(workspace, created=created)
-                _publish_private(registry_path(workspace), payload)
+            # create() holds both admission locks through this final fresh CAS.
+            self._check_unchanged(workspace, created=created)
+            _publish_private(registry_path(workspace), payload)
         except (OSError, OperationFailure):
             raise SetupRefused(
                 409,
