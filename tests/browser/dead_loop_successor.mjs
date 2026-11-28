@@ -16,8 +16,9 @@ const window = {
   consoleSession: {connected: true, operationsStoreId: 'store', request: async (...args) => { posts.push(args); }},
   confirm: () => true, dispatchEvent() {}
 };
-const context = {window, document: {getElementById: element}, localStorage: {removeItem() {}}, CustomEvent: class {}};
-for (const name of ['editor-capability-presentation.js', 'operation-outcome.js', 'loop-control.js']) {
+// Page initialization is registered; this fixture drives only the Monitor renderer.
+const context = {window, document: {getElementById: element, addEventListener() {}}, localStorage: {removeItem() {}}, CustomEvent: class {}};
+for (const name of ['editor-capability-presentation.js', 'operation-outcome.js', 'run-scheduling.js', 'loop-control.js']) {
   runInNewContext(readFileSync(new URL(`../../src/tools/candidate_console/static/${name}`, import.meta.url), 'utf8'), context);
 }
 const paused = {
