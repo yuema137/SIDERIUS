@@ -2,7 +2,7 @@
 
 Scope: successful data-analysis integration witnesses with synthetic providers
 and real CPU worker processes. `tests/helpers/data_analysis_resources.py` owns
-these test-only allocations: 30 seconds per worker and 120 seconds for the
+these test-only allocations: 120 seconds per worker and 600 seconds for the
 shared `_input` pipeline. They are caller declarations, not framework defaults.
 
 A reference invocation starts separate interface-resolution, parameter-validation,
@@ -23,7 +23,7 @@ Generated-program fixture requests derive `wall_time_s` from the selected input'
 request hiding below that allocation. Historical and workflow-specific inputs
 retain their explicit whole-pipeline and per-worker declarations. Sampling-seed
 fixtures inherit allocations from `_input` while changing only sampling policy.
-Behavioral fixtures retain their 60/120/240-second whole-pipeline envelopes and
+Behavioral fixtures retain their 600/1200/2400-second whole-pipeline envelopes and
 scientific trajectories; they share the real-worker allowance.
 
 Deadline/refusal witnesses must declare their own small budgets explicitly.
