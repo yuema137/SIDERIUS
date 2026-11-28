@@ -317,11 +317,13 @@ def test_conditional_provider_system_text_reaches_final_request(monkeypatch):
 # Deliberately moved by #1464: transport normalization retains the first refusal
 # and shares finish/count owners. Native content and accepted request bytes stay
 # unchanged; old expected/workspace planner identities refuse the new assembly.
+# Deliberately moved by #1647: rendering identity now binds the native reflector
+# SYSTEM/USER owner. Prompt bytes and native content stay unchanged.
 NATIVE_PLANNER_IDENTITY_PIN = {
     "name": "native-timing-v1",
     "version": "1",
     "content_sha256": "6dc83ad5cbb0f4d51adf68bdbee08cb574de1c7a17fa9463663edd53415e12ad",
-    "assembly_sha256": "34ddbb3c6eb4e674dcd51ad507a6967ffa246bf953ce746f1e0ca9da3b97cc06",
+    "assembly_sha256": "6e4e036cc9b1ff598b732eecb58947b3e818afef870e44b61cd8ee1ec3d1e185",
 }
 
 
