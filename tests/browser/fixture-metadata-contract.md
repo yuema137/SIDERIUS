@@ -44,5 +44,5 @@ timeout, bounded split-Unicode tails, partial UTF-8, late/absent stderr and call
 listener ownership. Readiness observations do not consume the buffered bytes;
 the test installs both readers before resuming the pipe. Test children have
 bounded owned termination/reaping. These focused checks require no browser.
-The existing migrated caller/emitter witnesses remain responsible for their UI
-flows; no UI assertion or readiness check is weakened by this diagnostic change.
+All migrated witnesses must also run against their corresponding emitters; no UI
+assertions are weakened. This diagnostic change migrates no caller or emitter.
