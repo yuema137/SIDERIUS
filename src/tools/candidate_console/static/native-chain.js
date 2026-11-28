@@ -1,18 +1,18 @@
 /* One explicit reviewed native launch intent; monitoring remains UUID-only. */
 (() => {
   'use strict';
-  const $ = id => document.getElementById(id), session = window.consoleSession;
-  let choices = [], review = null, generation = 0, reviewing = false, loading = false;
+  const $ = id => document.getElementById(id), session = window.consoleSession, store = window.intentStore;
+  let choices = [], review = null, generation = 0, reviewing = false, loading = null;
   let pending = null, submitting = false;
-  const say = message => { $('native-chain-status').textContent = message; };
+  const say = message => { $('native-chain-status').textContent = store.blocked(pending) ? store.message(pending) : message; };
   const current = (version, revision) => version === generation && revision === session.revision && session.connected;
   function controls() {
     $('native-chain-choice').disabled = !session.connected || !choices.length;
-    $('native-chain-review').disabled = !session.connected || !choices.length || !$('native-chain-choice').value || reviewing;
-    $('native-chain-launch').disabled = !session.connected || !review?.credential_readiness.ready || !!pending;
-    $('native-chain-retry').disabled = !session.connected || !pending || submitting || pending.accepted;
-    $('native-chain-check').disabled = !session.connected || !pending;
-    $('native-chain-new').disabled = !session.connected || !pending?.accepted || submitting;
+    $('native-chain-review').disabled = !session.connected || !session.operationsStoreId || !!pending || !choices.length || !$('native-chain-choice').value || reviewing;
+    $('native-chain-launch').disabled = !session.connected || !store.matches(review) || !review?.credential_readiness.ready || !!pending;
+    $('native-chain-retry').disabled = !session.connected || !pending || !store.matches(pending) || submitting || pending.accepted;
+    $('native-chain-check').disabled = !session.connected || !pending || !store.matches(pending);
+    $('native-chain-new').disabled = !session.connected || !pending?.accepted || !store.matches(pending) || submitting;
     $('native-chain-intent').hidden = !pending;
   }
   function invalidate() {
@@ -39,59 +39,61 @@
     $('native-chain-details').replaceChildren(dl);
   }
   async function loadChoices() {
-    if (!session.connected || loading || window.consoleNavigation?.view !== 'home') return;
-    loading = true; const version = generation, revision = session.revision, selected = $('native-chain-choice').value;
+    if (!session.connected || !session.operationsStoreId || loading || window.consoleNavigation?.view !== 'home') return;
+    const request = {}; loading = request;
+    const version = generation, revision = session.revision, selected = $('native-chain-choice').value;
     try {
       const result = await session.request('native-chain/choices');
       if (!current(version, revision)) return;
       choices = result; $('native-chain-choice').replaceChildren(new Option('Choose a native capture', ''));
       for (const choice of choices) $('native-chain-choice').append(new Option(choice.label, choice.choice_id));
       if (choices.some(c => c.choice_id === selected)) $('native-chain-choice').value = selected;
-      if (!choices.length) say('No native captures configured. Known operation UUIDs remain available in Monitor.');
+      if (!choices.length && (!pending || store.matches(pending))) say('No native captures configured. Known operation UUIDs remain available in Monitor.');
     } catch (error) { if (current(version, revision)) say('Native choices unavailable: ' + error.message); }
-    finally { loading = false; controls(); }
+    finally { if (loading === request) loading = null; controls(); }
   }
   $('native-chain-choice').addEventListener('change', () => { invalidate(); say('Review this configured capture before launching. Any pending launch UUID is retained.'); });
   $('native-chain-review').addEventListener('click', async () => {
-    if (!session.connected || reviewing || !$('native-chain-choice').value) return;
+    if (!session.connected || !session.operationsStoreId || pending || reviewing || !$('native-chain-choice').value) return;
     invalidate(); reviewing = true; controls(); const version = generation, revision = session.revision;
     try {
       const result = await session.request('native-chain/review', {choice_id: $('native-chain-choice').value});
       if (!current(version, revision)) return;
-      review = result; renderReview(result);
+      review = {...result, storeId: session.operationsStoreId}; renderReview(result);
       say(result.credential_readiness.ready ? 'Review ready. Inspect the original capture for complete scientific settings; then explicitly launch.' : 'Launch blocked by credential readiness. Repair and review again.');
     } catch (error) { if (current(version, revision)) say('Review unavailable: ' + error.message); }
     finally { if (current(version, revision)) reviewing = false; controls(); }
   });
   async function check() {
     if (!session.connected || !pending) return;
+    if (!store.matches(pending)) { say(store.message(pending)); controls(); return; }
     const intent = pending, revision = session.revision;
     try {
       const status = await session.request('operations/' + intent.payload.operation_id);
-      if (pending !== intent || revision !== session.revision) return;
+      if (pending !== intent || revision !== session.revision || !store.matches(intent)) return;
       if (status.kind !== 'native_chain' || status.request_digest !== intent.payload.expected_request_digest) {
         say('UUID identifies different content. Retain this UUID and inspect the operation; no new launch will be created.'); return;
       }
       intent.accepted = true; say('Admission observed. State: ' + status.state + '. Open Monitor for independent evidence.');
     } catch (error) {
-      if (pending === intent && revision === session.revision && !error.stale) say('Admission remains unconfirmed: ' + error.message + '. Retry only this same retained request.');
+      if (pending === intent && revision === session.revision && store.matches(intent) && !error.stale) say('Admission remains unconfirmed: ' + error.message + '. Retry only this same retained request.');
     } finally { controls(); }
   }
   async function submit() {
-    if (!session.connected || !pending || submitting || pending.accepted) return;
+    if (!session.connected || !pending || !store.matches(pending) || submitting || pending.accepted) return;
     const intent = pending, revision = session.revision; submitting = true; controls();
     say('Submitting native chain. This UUID is retained if the response is lost.');
     try {
       const handle = await session.request('native-chain/launch', intent.payload);
-      if (revision !== session.revision || intent !== pending) return;
+      if (revision !== session.revision || !store.matches(intent) || intent !== pending) return;
       intent.accepted = true; say('Native admission observed: ' + handle.observation + '. Open Monitor.');
     } catch (error) {
-      if (revision === session.revision && !error.stale) { say('Submission unconfirmed or refused: ' + error.message); await check(); }
+      if (revision === session.revision && store.matches(intent) && !error.stale) { say('Submission unconfirmed or refused: ' + error.message); await check(); }
     } finally { submitting = false; controls(); }
   }
   $('native-chain-launch').addEventListener('click', () => {
-    if (!session.connected || !review?.credential_readiness.ready || pending) return;
-    pending = {accepted: false, payload: {choice_id: review.choice_id, operation_id: crypto.randomUUID(), expected_request_digest: review.request_digest}};
+    if (!session.connected || !store.matches(review) || !review?.credential_readiness.ready || pending) return;
+    pending = {storeId: review.storeId, accepted: false, payload: {choice_id: review.choice_id, operation_id: crypto.randomUUID(), expected_request_digest: review.request_digest}};
     const id = pending.payload.operation_id;
     $('native-chain-operation-id').textContent = 'Operation UUID: ' + id;
     $('native-chain-monitor').href = '#monitor/' + id;
@@ -99,16 +101,22 @@
     void submit();
   });
   $('native-chain-new').addEventListener('click', () => {
-    if (!session.connected || !pending?.accepted || submitting) return;
+    if (!session.connected || !pending?.accepted || !store.matches(pending) || submitting) return;
     pending = null; invalidate();
     say('Previous admission confirmed. Its UUID remains available in Monitor. Select and review another fresh capture.');
   });
   $('native-chain-check').addEventListener('click', () => void check());
   $('native-chain-retry').addEventListener('click', () => void submit());
   session.subscribe(state => {
-    invalidate(); loading = false;
+    invalidate(); loading = null;
     if (state.connected) { void loadChoices(); void check(); }
     else say(pending ? 'Disconnected. Pending UUID retained; reconnect to check admission.' : 'Connect to review a configured native capture.');
+  });
+  window.addEventListener('console-store', () => {
+    invalidate(); loading = null;
+    if (pending && !store.matches(pending)) say(store.message(pending));
+    else if (session.connected) void check();
+    void loadChoices();
   });
   window.addEventListener('console-view', event => { if (event.detail.view === 'home') void loadChoices(); });
   controls();

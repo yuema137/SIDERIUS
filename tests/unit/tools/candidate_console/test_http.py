@@ -358,7 +358,7 @@ def test_tokens_route_auth_uuid_and_sanitized_integrity(console_config, monkeypa
 def test_navigation_assets_keep_exact_static_security_boundary(console_config):
     """Missing shell dependencies break navigation; a wildcard leaks adjacent files."""
     api = client(console_config)
-    for name in ("session.js", "navigation.js", "editor-entry.js"):
+    for name in ("session.js", "intent-store.js", "navigation.js", "editor-entry.js"):
         response = api.get("/" + name, headers={"Authorization": ""})
         assert response.status_code == 200
         assert response.headers["cache-control"] == "no-store"

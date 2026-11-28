@@ -803,6 +803,14 @@ segment of the same run; failed, stopped or timed-out runs cannot. A coding agen
 can do the same from the
 [command line or Python](../candidate_operations/README.md#stop-pause-or-resume-a-research-loop).
 
+Configured-task preparations and native-chain launches kept in this open page
+belong to the operations store where you created them. If you reconnect to a
+console using a different store, the page keeps their UUIDs visible, retains their frozen requests in memory,
+and blocks checks and retries. Reconnect to the original store to continue. For
+example, a pending launch from store A cannot be retried on store B, even when
+both consoles list the same task. An unknown store identity also blocks these
+actions until the connection has read its task choices.
+
 ## Run a configured native chain
 
 A native capture records reviewed inputs for the original iterative recipe:

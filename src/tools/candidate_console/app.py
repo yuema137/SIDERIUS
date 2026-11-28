@@ -329,6 +329,7 @@ def create_app(config: ConsoleConfig, settings: SettingsContext | None = None) -
     def static(asset: str):
         types = {
             "app.js": "text/javascript",
+            "intent-store.js": "text/javascript",
             "native-chain.js": "text/javascript",
             "native-chain-monitor.js": "text/javascript",
             "graph-results-monitor.js": "text/javascript",
