@@ -17,8 +17,26 @@ only after `protection_receipt().valid_live_samples` is nonzero: returning from
 the sampler alone is insufficient because the observer checks child liveness
 again before committing a sample. Inference publishes its consumption receipt
 before waiting, so the witness can force ACK consumption to precede sampling.
-The barrier's 600-second escape bounds a broken test handshake and fails the
-test; it does not authorize a runtime success or retry.
+The parent barrier's 600-second escape releases its FIFO and fails when the
+supervised call returns; it does not authorize a runtime success or retry.
+
+`tests/helpers/native_launch_children.py` owns the self-contained child programs.
+One real-clock protocol deadline starts at child entry, before the remaining
+imports, and covers authorization and FIFO waiting without renewal. Its default
+is the existing 600-second offline resource ceiling. FIFO open/read are
+nonblocking; missing writers, EOF and missing tokens remain waits until that
+same deadline, and only `b'1'` permits progress. A `finally` closes the descriptor.
+Thus a missing authorization can end the child even with frozen parent wiring
+clocks and no process watchdog; the real supervisor then reaps it normally.
+The explicit no-ACK child still sleeps for the shared 300-second child bound,
+and the separate real parent ACK-refusal test retains its 0.1-second window.
+
+These bounds cover synthetic protocol waits, not a universal deadline on Python
+interpreter startup, fork/exec or blocked filesystem syscalls. They add no
+asynchronous parent interrupt or production timeout. Direct child regressions
+retain an independently bounded parent wait and owned-group cleanup; short
+negative budgets are calibrated on the host and require actual loaded/FIFO-read
+entry evidence before interpreting a failure as the intended refusal.
 
 `test_native_inference_waits_for_observation_after_consumption` withholds the
 observer loop until the real startup owner reads the child's consumed receipt.
