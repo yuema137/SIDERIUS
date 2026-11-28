@@ -475,6 +475,11 @@ def test_derived_task_roots_come_from_init_and_satisfy_store_scopes(
     assert task.data_root == str(workspace / "data" / "synthetic")
     readiness = workspace_readiness(resolved)
     assert readiness is not None and readiness.ready
+    # Operator-owned data leaves intentionally do not require the workspace write policy.
+    (workspace / "data" / "synthetic").chmod(0o770)
+    readiness = workspace_readiness(resolved)
+    assert readiness is not None and readiness.ready
+    assert {entry.name: entry.status for entry in readiness.entries}["data/synthetic"] == "present"
 
 
 def test_readiness_reports_symlink_and_file_children_by_name(tmp_path):

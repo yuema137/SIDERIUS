@@ -337,6 +337,13 @@ owned with no group/other write, opens `data/` and `data/<task_id>/` through
 `ensure_owned_directory` (created 0700), and writes each shard write-once 0600. An
 identical existing shard is kept; a different, symlinked or non-regular one is
 refused and left unchanged. `task_id` is `--task-id`, else `console-task.json`.
+The root check uses the public directory classifier at the existing lazy
+framework-import phase in `write_shards`; the startup stdlib/bootstrap and
+verified-generator order remain unchanged. A newly built bundle includes the
+updated script's natural checksum and uses its matching checkout interpreter;
+this is not a promise that a new bundle runs against an older framework missing
+the helper. Existing bundles and their hashes are not rewritten, and their old
+public directory/file APIs remain available.
 Exit 0 on success, 2 on refusal.
 
 ### Host reservation ledger (B3-4c)
@@ -567,6 +574,16 @@ write-once only when absent: `workspace_root`, `port` (default 8740, `--port`),
 Init parent ownership and group-write refusals share `_require_private_parent`: both
 name a private `mkdir -m 700 .../siderius` recovery where the caller can write,
 then the matching `--workspace` path. Foreign ownership never suggests chmod.
+
+`workspace.directory_ownership_issue(os.stat_result)` is the shared uid/mode
+classification for workspace readiness, init's parent/child checks and the
+example data writer's workspace root. It returns `foreign_owner` before
+`shared_write` when both facts refuse, or `None` when the current uid owns the
+entry without group/other write bits. Callers keep their own directory/type and
+no-follow checks, descriptor lifetime, chmod policy, status/exception form and
+path-specific recovery. Readiness still exempts operator data leaves from the
+ownership check (`owned=False`); it does not exempt their type/symlink checks.
+This directory rule does not replace the stricter regular-file/mode-0600 owners.
 
 **`--credential-file PATH`** (init only; `check`/`serve` reject it) is checked
 before anything is created by `files.require_owner_only_file`: `files.canonical`
