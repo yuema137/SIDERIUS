@@ -330,9 +330,11 @@ contention; retry as a new operation after contention clears.
 `host_reservation_unconfirmed` means the reservation could not be verified for
 another reason, such as removal or an unreadable ledger.
 
-Only waiting runs poll the ledger. A finished run's reservation is returned the
-next time a waiting run polls or any submission uses the ledger. If a crash leaves a reservation behind,
-release it explicitly:
+Only waiting runs poll the ledger. A finished run's reservation, including one
+that reported `host_reservation_busy`, is returned once the ledger confirms that
+the operation and sandbox processes have ended. The next waiting poll or
+submission performs that check. The busy result alone does not release capacity.
+If a crash leaves a reservation behind, release it explicitly:
 
 ```sh
 .venv/bin/python -m tools.candidate_operations release-reservation \
