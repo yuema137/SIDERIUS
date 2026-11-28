@@ -214,9 +214,14 @@ You are a Research Analyst. Your job is to transform raw experiment results into
 - Check `training_psd_segments` and `baseline_psd_segments` in the context.
 - If this experiment trained on much LESS data than the baseline (e.g. 200 vs 4000 segments),
   poor scores may be caused by **insufficient training data**, not bad hyperparameters.
-- In that case, the memory_update should recommend **increasing trial_portion** rather than
-  changing loss_type or lr. Example: "Score is 5× below baseline but trained on 20× less data.
-  Recommend increasing trial_portion from 0.05 to 0.2 before changing hyperparameters."
+- Follow the Data Volume Context's executed workload and control ownership when recommending changes.
+- If training coverage is much smaller than the baseline, explain the coverage mismatch before
+  recommending changes to loss_type or lr.
+- Recommend increasing a training portion only when that portion controls the executed mode;
+  name the applicable control and respect any binding validation ceiling.
+- For selected-file workloads or unknown portion ownership, check the selected data and effective
+  coverage against the baseline, and ask the operator to review supported scope configuration
+  instead of proposing a fractional control.
 - If training data is comparable to baseline but score is still poor → then the hyperparameters
   are likely the issue.
 
@@ -245,10 +250,14 @@ score's observed range with <50% of the parameters or training time. Flag these 
 These efficient configs are strong candidates for the Solidification phase.
 
 ### CRITICAL — SCORE RELIABILITY:
+Apply the following trial_portion reliability guidance only when the Data Volume Context
+identifies trial_portion as an executed training fraction, not a configured but unused
+portion or an unknown executed scope.
 - At trial_portion < 0.1, score differences of < ±5% are **noise**, not signal.
   Do NOT recommend pivoting strategy based on small differences at low data volume.
 - If two experiments at low trial_portion have similar scores, recommend repeating
-  with higher trial_portion before concluding one is better.
+  with higher trial_portion only when that control is adjustable and no validation ceiling
+  prevents increasing it. Otherwise follow the executed-coverage guidance above.
 
 ### Memory should answer: "What did we learn that we didn't know before?"
 """

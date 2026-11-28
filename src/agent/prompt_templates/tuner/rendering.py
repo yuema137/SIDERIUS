@@ -782,9 +782,25 @@ def render_reflector_data_volume_portions(
     advice names ``validation_max_portion`` as the binding knob, because
     raising the source (the plan's or the operator's) cannot raise it. Empty
     clamps render the #1472 bytes unchanged.
+
+    Single-file execution selects a file, not a fractional SampleSet. Its
+    context portions are None; configured plan portions and their clamps do
+    not govern this path's executed data volume (issue #1504).
     """
     training = context.get("trial_portion", "N/A")
     evaluation = context.get("eval_portion", "N/A")
+    if round_workload is not None and round_workload.mode == "single_file":
+        return (
+            "  round_mode            : single_file\n"
+            f"  trial_portion         : {training}  (no fractional training portion; "
+            "selected-file workload)\n"
+            f"  eval_portion          : {evaluation}  (no fractional evaluation portion; "
+            "selected-file workload)\n"
+            "  Check the selected training file and effective training_psd_segments against\n"
+            "  baseline_psd_segments and the baseline's file coverage before attributing\n"
+            "  poor scores to hyperparameters. If broader coverage is needed, ask the\n"
+            "  operator to review the supported training-scope configuration."
+        )
     insufficient = (
         "  ⚠ If training_psd_segments << baseline_psd_segments, poor scores may be from\n"
         "     insufficient data, NOT bad hyperparameters."

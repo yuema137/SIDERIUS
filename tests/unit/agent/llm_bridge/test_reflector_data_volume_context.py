@@ -24,7 +24,9 @@ from tests.unit.agent.llm_bridge.test_step00_prompt_goldens import (
 )
 
 
-def _data_volume_block(tmp_path, *, mode: str, scope_source: str) -> str:
+def _reflection_messages(
+    tmp_path, *, mode: str, scope_source: str, ceiling: float | None = None
+) -> tuple[str, str]:
     inp = HyperparamTuningInput(
         model_type="punet",
         file_index=0,
@@ -32,10 +34,12 @@ def _data_volume_block(tmp_path, *, mode: str, scope_source: str) -> str:
             backend="local", local=LocalStorageConfig(workspace=str(tmp_path), run_name="volume")
         ),
         formal_training_scope_source=scope_source,
+        is_trial=mode != "single_file",
+        validation_max_portion=ceiling,
     )
     timing = build_timing_context(
         inp,
-        trial_allowed=True,
+        trial_allowed=mode != "single_file",
         is_formal_round=mode == "formal",
         current_round=1,
         trial_winner=None,
@@ -47,14 +51,23 @@ def _data_volume_block(tmp_path, *, mode: str, scope_source: str) -> str:
         execution_provenance=ExecutionProvenance(),
         timing_context=timing,
         trial_config=SimpleNamespace(mode=mode),
-        # No validation ceiling: planning's before/after portion pair is equal.
-        _planned_portions={"trial_portion": 0.05, "train_portion": 1.0, "eval_portion": 0.1},
+        # Retain planning's before/after pair for the real clamp projection.
+        _planned_portions={
+            "trial_portion": 0.05 if ceiling is None else 0.5,
+            "train_portion": 1.0,
+            "eval_portion": 0.1,
+        },
         cfg_trial_portion=0.05,
-        cfg_train_portion=1.0,
-        cfg_eval_portion=0.1,
+        cfg_train_portion=1.0 if ceiling is None else ceiling,
+        cfg_eval_portion=0.1 if ceiling is None else ceiling,
     )
     bridge = BoundaryRecorderBridge()
     exp_id, _, results, reflection_context = reflect_fixture_args()
+    reflection_context = dict(reflection_context)
+    if mode == "single_file":
+        reflection_context.update(trial_portion=None, eval_portion=None)
+    elif ceiling is not None:
+        reflection_context.update(trial_portion=0.05, eval_portion=ceiling)
     invoke_reflection(
         bridge,
         exp_id=exp_id,
@@ -64,8 +77,67 @@ def _data_volume_block(tmp_path, *, mode: str, scope_source: str) -> str:
         task_render=None,
         **reflect_fixture_kwargs(),
     )
-    user = bridge.captures[0][3]
+    assert len(bridge.captures) == 1
+    return bridge.captures[0][2], bridge.captures[0][3]
+
+
+def _data_volume_block(tmp_path, *, mode: str, scope_source: str) -> str:
+    _, user = _reflection_messages(tmp_path, mode=mode, scope_source=scope_source)
     return user.split("### Data Volume Context:", 1)[1].split("### INSTRUCTIONS:", 1)[0]
+
+
+@pytest.mark.parametrize(
+    "mode,scope_source",
+    [
+        ("trial", "operator"),
+        ("formal", "operator"),
+        ("formal", "agent"),
+        ("single_file", "operator"),
+    ],
+)
+def test_shared_reflector_guidance_requires_executed_control_ownership(
+    tmp_path, mode, scope_source
+):
+    """The actual SYSTEM must not override mode-aware USER facts with a false knob.
+
+    Reverting either unconditional recommendation fails its corresponding
+    boundary assertion, including the less obvious score-reliability paragraph.
+    """
+    system, user = _reflection_messages(tmp_path, mode=mode, scope_source=scope_source)
+    assert "Data Volume Context's executed workload and control ownership" in system
+    assert "only when that portion controls the executed mode" in system
+    assert "name the applicable control and respect any binding validation ceiling" in system
+    assert "For selected-file workloads or unknown portion ownership" in system
+    assert "instead of proposing a fractional control" in system
+    assert "increasing trial_portion from 0.05 to 0.2" not in system
+    reliability = system.split("### CRITICAL — SCORE RELIABILITY:", 1)[1]
+    assert reliability.startswith(
+        "\nApply the following trial_portion reliability guidance only when the Data Volume Context\n"
+        "identifies trial_portion as an executed training fraction, not a configured but unused\n"
+        "portion or an unknown executed scope.\n"
+    )
+    assert "At trial_portion < 0.1, score differences of < ±5%" in reliability
+    assert f"round_mode            : {mode}" in user
+
+
+def test_low_executed_fraction_keeps_reliability_diagnosis_under_binding_ceiling(tmp_path):
+    """A cap prevents raising volume, not diagnosing the observed low volume."""
+    system, user = _reflection_messages(
+        tmp_path, mode="trial", scope_source="operator", ceiling=0.05
+    )
+    assert "validation_max_portion capped trial_portion at 0.05" in user
+    assert (
+        "trial_portion         : 0.05  (training portion; planner-set plan.trial_portion)" in user
+    )
+    reliability = system.split("### CRITICAL — SCORE RELIABILITY:", 1)[1]
+    applicability, diagnosis = reliability.split("- At trial_portion", 1)
+    assert "executed training fraction" in applicability
+    assert "ceiling" not in applicability
+    assert diagnosis.startswith(" < 0.1, score differences of < ±5% are **noise**, not signal.")
+    assert (
+        "with higher trial_portion only when that control is adjustable and no validation ceiling\n"
+        "  prevents increasing it. Otherwise follow the executed-coverage guidance above."
+    ) in diagnosis
 
 
 def test_formal_round_names_operator_formal_portion_not_trial_portion(tmp_path):
