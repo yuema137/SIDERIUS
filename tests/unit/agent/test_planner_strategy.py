@@ -161,6 +161,82 @@ def test_changed_transport_owner_refuses_preflight_identity_before_request(monke
     assert bridge.captures == []
 
 
+@pytest.mark.parametrize("selection", ["native-timing-v1", "installed-fixture-v1"])
+@pytest.mark.parametrize(
+    "relative",
+    [
+        "prompt_templates/constraints.py",
+        "prompt_templates/evaluation.py",
+        "prompt_rendering.py",
+        "schemas/constraint_disclosure.py",
+        "evaluation_context.py",
+        "../execute_tools/evaluation_component_rendering.py",
+        "../execute_tools/evaluation_metric.py",
+        "../execute_tools/evaluation_spec.py",
+        "../execute_tools/evaluation_validation.py",
+        "../execute_tools/metric_order.py",
+    ],
+)
+def test_preamble_source_change_refuses_pinned_planner_replay_and_resume(
+    tmp_path, monkeypatch, relative, selection
+):
+    """Real source drift must stop native/installed pinned calls before generate."""
+    from dataclasses import replace
+    from pathlib import Path
+    from types import SimpleNamespace
+
+    from core.run_invariants import RunInvariants, RunInvariantsViolation, ensure_run_invariants
+    from tests.helpers.llm_boundary_recorder import BoundaryRecorderBridge
+    from tests.helpers.tuner_prompt_fixtures import planner_kwargs
+
+    native = strategies.resolve_planner_strategy("native-timing-v1")
+    installed = replace(native, identity=native.identity.model_copy(update={"name": selection}))
+    entry = SimpleNamespace(name=selection, load=lambda: lambda: installed)
+    monkeypatch.setattr(strategies, "entry_points", lambda **kwargs: [entry])
+    before = strategies.resolve_planner_strategy(selection).identity
+    assert strategies.resolve_planner_strategy(selection, expected=before).identity == before
+    locked = RunInvariants(
+        resolved_data_scope=[0],
+        health_gate_enabled=False,
+        health_config_sha256=None,
+        planner_strategy_identity=before,
+    )
+    assert ensure_run_invariants(str(tmp_path), locked) == "created"
+    lock_path = tmp_path / "run_invariants_lock.json"
+    original_lock = lock_path.read_bytes()
+    target = (Path(strategies.__file__).parent / relative).resolve()
+    original_read = Path.read_bytes
+
+    def changed_read(path):
+        content = original_read(path)
+        return (
+            content + b"\n# changed appended preamble source\n"
+            if path.resolve() == target
+            else content
+        )
+
+    monkeypatch.setattr(Path, "read_bytes", changed_read)
+    after = strategies.resolve_planner_strategy(selection).identity
+    assert after.assembly_sha256 != before.assembly_sha256
+    assert after.model_dump(exclude={"assembly_sha256"}) == before.model_dump(
+        exclude={"assembly_sha256"}
+    )
+    bridge = BoundaryRecorderBridge()
+    with pytest.raises(ValueError, match="changed after run preflight"):
+        bridge.plan(
+            **(
+                planner_kwargs()
+                | {"planner_strategy": selection, "expected_planner_strategy": before}
+            )
+        )
+    assert bridge.captures == []
+    with pytest.raises(RunInvariantsViolation, match="planner_strategy_identity"):
+        ensure_run_invariants(
+            str(tmp_path), locked.model_copy(update={"planner_strategy_identity": after})
+        )
+    assert lock_path.read_bytes() == original_lock
+
+
 def test_conditional_provider_system_text_reaches_final_request(monkeypatch):
     """Bypassing the provider hook must lose its task-dependent text and fail."""
     from dataclasses import replace
@@ -228,11 +304,15 @@ def test_conditional_provider_system_text_reaches_final_request(monkeypatch):
 # usage is recorded once by the bridge retry owner (llm_transport/runtime.py,
 # accounting.py, contracts.py, llm_bridge.py); planner prompt bytes are unchanged
 # (previous assembly ab5ef5aa...).
+# Deliberately moved by #1220: append constraint/evaluation rendering sources
+# and their direct first-party interface owners are now hashed. Prompt text and
+# native content_sha256 are unchanged; old expected identities and workspace
+# planner pins refuse the new assembly (previous assembly 8fa5dc47...).
 NATIVE_PLANNER_IDENTITY_PIN = {
     "name": "native-timing-v1",
     "version": "1",
     "content_sha256": "6dc83ad5cbb0f4d51adf68bdbee08cb574de1c7a17fa9463663edd53415e12ad",
-    "assembly_sha256": "8fa5dc47f2938e36c2bebaeb820b88d4041ade3cb818e789aebb79d2fc881b9d",
+    "assembly_sha256": "d23a83a0b748bac1d1ba223d2ad86db30e5600b0be83302d097c8a4521f6d18f",
 }
 
 
