@@ -738,6 +738,27 @@ prompt digest, so resuming a brief under different permissions is refused.
 
 Before generating an optional AnalysisBrief, the interpreter persists its primary interpretation with the input digest. A retry with the same input reuses that primary output, so a new LLM wording cannot invalidate the already persisted brief. A changed input or damaged primary receipt fails closed.
 
+New `interpretation_primary_<run_name>.json` records explicitly set
+`input_encoding_version="siderius.nonfinite/v1"`. Their input anchor uses
+`core.record_encoding.model_record_value` before canonical hashing, preserving
+admitted non-finite leaves in arbitrary input metadata, including nested
+`previous_proposal`, `model_knowledge_cache` and summary configuration facts.
+NaN, either infinity, null and literal strings have distinct anchors. The
+public `AnalysisBriefGenerationReceipt` and brief prompt projection are unchanged.
+
+A missing/null input encoding marker selects the legacy JSON projection.
+Reuse requires both that the current lossless digest equals that projection's
+digest and that it matches the stored input anchor. A current non-finite value
+lost by the old projection is refused explicitly; unknown encoding versions
+are refused by schema validation. Existing records are never rewritten. Legacy
+null input remains usable under the historical weaker assurance: without an
+input snapshot its anchor cannot prove that the original preprojection value
+was null rather than a non-finite value. No number is inferred from that null.
+The encoding marker is algorithm selection, not authentication against a party
+able to rewrite both marker and hashes. Exact historical non-finite replay
+requires the archived framework/environment pin in the external experiment;
+new corrected identities require requalification rather than archive repair.
+
 Brief receipts record the execution bridge's `provider` and `model_name`, including
 resolved defaults, rather than an omitted constructor model. Injected bridges
 without those attributes use the declared route and the shared transport
