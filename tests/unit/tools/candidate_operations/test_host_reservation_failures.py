@@ -99,8 +99,10 @@ def test_publication_failure_releases_only_the_unspawned_entry(
 def test_killed_submitter_swept_before_child_identity_cannot_dispatch(
     prepared, tmp_path, monkeypatch
 ):
-    """Popen returns, submitter dies before bind, sweep wins before process.json.
-    The surviving child must refuse the now-released placement (#1108/#1394)."""
+    """Kill the submitter before bind while a placeholder session remains observable.
+    After sweep, this test process invokes execute and checks that the released
+    placement cannot dispatch (#1108/#1394).
+    """
     host, store = _ledger(tmp_path), _store(tmp_path, "store")
     operation = _gpu_operation(prepared, 1.0)
     read_fd, write_fd = os.pipe()
@@ -132,7 +134,7 @@ def test_killed_submitter_swept_before_child_identity_cannot_dispatch(
         child_pid = int(payload) if payload else None
         assert os.WIFSIGNALED(status) and os.WTERMSIG(status) == signal.SIGKILL
         assert child_pid is not None
-        os.kill(child_pid, 0)  # the operation child survived its submitting process
+        os.kill(child_pid, 0)  # the placeholder session leader remains observable
         path = _operation_dir(store, operation)
         assert not (path / "process.json").exists()
         with locked_ledger(host.ledger_root) as root:
@@ -142,6 +144,7 @@ def test_killed_submitter_swept_before_child_identity_cannot_dispatch(
             assert sweep(root).entries() == ()
         launched = []
         monkeypatch.setattr(operation_child, "launch_candidate", lambda *a, **k: launched.append(a))
+        # Invoke the child entrypoint in this test process, not in the placeholder.
         assert operation_child.execute(path) == 1
         assert (path / "process.json").exists()
         completion = json.loads((path / "completion.json").read_text())
