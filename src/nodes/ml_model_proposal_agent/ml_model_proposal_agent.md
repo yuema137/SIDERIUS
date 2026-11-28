@@ -27,6 +27,32 @@ valid names are preserved unchanged. Archived schemas remain readable.
   - `ml_hyperparameter_tune_agent` — consumes `expert_advice` and `baseline_config` via the fan-in `ml_model_valid_to_ml_model_tune.py::local_validated_model`, which takes this node's `ProposalOutput` beside the validator's `ValidatorOutput`; there is no separate proposal→tuner protocol module.
 - **Protocols (upstream)**: `local_full_context` builds the base input from Interpretation and chain state; `ml_literature_review_to_ml_model_propose.local_typed_evidence` and `data_analysis_to_ml_model_propose.local_typed_evidence` attach bounded evidence independently.
 
+## Data Analysis literal measurement presentation
+
+`data_analysis_to_ml_model_propose.local_typed_evidence` projects cited
+`QuantitativeResult` instances from validated `DataAnalysisReport` into
+`ProposalInput.data_analysis_evidence`. It preserves raw values. Both legacy
+reasoning and the live pipeline call the single
+`agent.prompt_templates.proposal.render_data_analysis_evidence` owner.
+Literal string values use the existing `_single_line_label` presentation rule:
+any Python `splitlines()` separator or a leading double quote selects reversible
+ASCII JSON string encoding within the existing `Measurement` line. This covers
+CRLF, CR, LF, VT, FF, FS, GS, RS, NEL, LS and PS, including embedded backtick/tilde
+fence text; no content is dropped. Ordinary single-line strings and non-string
+numeric/boolean/null formatting retain their prior bytes. Summaries, findings,
+modeling relevance and descriptions remain narrative prose. This is line-boundary
+containment, not an inline-Markdown filter or general prompt-injection guarantee.
+
+Stored reports, typed protocol semantics and scientific scoring are unchanged.
+Affected multiline/leading-quote string prompts intentionally change; rendering
+assembly identity tracks the source change even for unchanged numeric prompts.
+Historical prompt reproduction requires the original pinned source/profile or
+separately qualified external profile, without rewriting archives or adding a
+framework paper exception. Regression ownership:
+`tests/unit/agent/protocols/test_analysis_measurement_rendering.py` exercises
+validated report/protocol projection, raw-value preservation, numeric byte pins,
+legacy delivery and the live pipeline’s final proposing-stage bridge prompt.
+
 ## Input
 
 ### Stage model routing
