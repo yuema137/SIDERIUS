@@ -81,7 +81,7 @@ class TestThreading:
         """The loop variable is seeded from the restored history and
         REPLACED by the interpreter's merged output — never merged in the
         workflow, never read from proposer output or prompts."""
-        # Step 09.5a C4 split SEED from REPLACE across two files, so the
+        # SEED stays in ChainState; the shared history writer owns REPLACE.
         # assertion follows them. The invariant is unchanged and is still the
         # one that matters: exactly one seed, exactly one replacement, and no
         # reverse construction anywhere.
@@ -100,7 +100,10 @@ class TestThreading:
             in flat_state
         ), "ChainState no longer seeds the history from the restored value"
 
-        flat = re.sub(r"\s+", " ", _SRC)
+        history_src = (
+            _P(__file__).resolve().parents[3] / "src/workflows/research_history.py"
+        ).read_text()
+        flat = re.sub(r"\s+", " ", history_src)
         assert (
             "state.current_collapse_fingerprint_history = "
             "dict(interpretation.collapse_fingerprint_history)"
@@ -110,11 +113,16 @@ class TestThreading:
             in flat
         ), "the interpreter's output no longer REPLACES the carried history"
 
-        # Exactly ONE write site in the workflow (the replacement) and ONE in
-        # the carrier (the seed) — a second write in either would be a merge,
+        assert "retain_collapse_history(state, interpretation)" in re.sub(r"\s+", " ", _SRC)
+        # Exactly ONE shared replacement and ONE carrier seed; callers have
+        # no private replacement — a second authority would be a merge,
         # which is what this one-directional carry forbids.
         workflow_writes = re.findall(r"state\.current_collapse_fingerprint_history\s*=(?!=)", _SRC)
-        assert len(workflow_writes) == 1, workflow_writes
+        assert not workflow_writes, workflow_writes
+        history_writes = re.findall(
+            r"state\.current_collapse_fingerprint_history\s*=(?!=)", history_src
+        )
+        assert len(history_writes) == 1, history_writes
         carrier_writes = re.findall(
             r"state\.current_collapse_fingerprint_history\s*=(?!=)", chain_state_src
         )

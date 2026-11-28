@@ -76,6 +76,28 @@ invariants lock and effective health config (written via `core` /
   workspace (`plugins/{run_name}/` and its generated-library paths); the
   workflow does not make the checkout a hidden task workspace.
 
+## History retention phases
+
+`workflows.research_history` owns the two typed pre-fold writers shared by the
+fixed workflow and authored native research bodies. In the fixed workflow,
+`retain_collapse_history` shallow-copies the interpreter's merged map immediately
+after interpretation returns. A later node failure therefore does not undo that
+retention. `retain_iteration_result` appends a returned tuner output before
+historical-source capture and infrastructure-abort handling. Failed returned
+outputs remain execution evidence; they do not enter the completed-body feedback
+fold. The shared completed fold does not perform either pre-fold write.
+
+The estimator source assembly explicitly includes `research_history.py` so this
+extraction preserves coverage of retention logic previously inline in the bound
+fixed workflow. The complete module is hashed, so later edits to its existing
+completed-fold or cache helpers also change this assembly. This source identity
+changes even though legal state and prompt semantics remain unchanged. Old
+explicit estimator qualifications or expected
+identities can refuse the new assembly, and composition-bound run locks can
+refuse its new fingerprint. Requalification belongs to an explicit consumer
+scope; old locks and archives are not rewritten. This is an explicit source
+boundary, not a recursive assurance claim for every workflow dependency.
+
 ## Target-score stopping and progress summaries
 
 `termination.target_reached` compares `ChainState.chain_formal_incumbent_reference`

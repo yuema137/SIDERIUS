@@ -9,7 +9,13 @@ from agent.schemas.proposal import ProposalOutput
 from core.chain_state import ChainState
 from core.resume import commit_time_gate_ids
 from workflows.definition.fanout import execution_families
-from workflows.research_history import advance_completed_history, history_metric, seed_history
+from workflows.research_history import (
+    advance_completed_history,
+    history_metric,
+    retain_collapse_history,
+    retain_iteration_result,
+    seed_history,
+)
 
 from .fanout_inputs import captured_contents
 from .graph_evidence import (
@@ -75,8 +81,8 @@ def advance_body(
     contents = captured_contents(request, Path(initial.workspace), iteration=1)
     seed = InterpretationInput.model_validate_json(contents[f"external.{edge.input_binding}"])
     bound_metric = history_metric(state, seed.metric_spec)
-    state.iteration_results.append(tuning)
-    state.current_collapse_fingerprint_history = dict(interpretation.collapse_fingerprint_history)
+    retain_iteration_result(state, tuning)
+    retain_collapse_history(state, interpretation)
     tuning_path = nodes[shape.tuning].record_path
     assert tuning_path is not None
     advance_completed_history(

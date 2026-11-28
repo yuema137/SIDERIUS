@@ -192,6 +192,8 @@ from workflows.research_history import (
 from workflows.research_history import (
     advance_completed_history,
     prior_findings,
+    retain_collapse_history,
+    retain_iteration_result,
 )
 from workflows.research_history import (
     cap_knowledge_cache as _cap_knowledge_cache,  # noqa: F401 — compatibility import
@@ -2340,9 +2342,7 @@ def run_workflow(
         # V19 PR 3 — one-directional carry: the interpreter's merged
         # history REPLACES the loop variable (never merged again here,
         # never read back from proposer output or prompts).
-        state.current_collapse_fingerprint_history = dict(
-            interpretation.collapse_fingerprint_history
-        )
+        retain_collapse_history(state, interpretation)
         print(f"    Take-home: {interpretation.take_home_message}")
         print(f"    Best score: {interpretation.best_denoising_score}")
         print(f"    Models: {interpretation.model_types}\n")
@@ -2941,7 +2941,7 @@ def run_workflow(
         # to subtract from in the dmesg dump.
         _log_rss(f"pre-vram-probe (iter {iteration}, before tuner.run)")
         tune_output = _tune_agent.run(tune_input)
-        state.iteration_results.append(tune_output)
+        retain_iteration_result(state, tune_output)
         _capture_historical_source_for_analysis(
             _analysis_binding, historical_sources, tune_output, tuning_dir
         )

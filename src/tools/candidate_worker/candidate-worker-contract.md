@@ -1484,6 +1484,15 @@ explicitly health-disabled record retains the native classifier's semantics.
 The existing fixed workflow retains its task-resolved Health roster and early
 abort/promotion ordering. No new scientific ranking or feedback policy is added.
 
+The same module owns `retain_iteration_result` and `retain_collapse_history`.
+For a verified completed authored body, `advance_body` first resolves the metric
+from the prior history, then appends the typed tuner result, shallow-copies the
+interpreter's merged collapse map and applies the completed fold. Readback and
+continuation reconstruct this same completed prefix. A failed authored body
+retains its terminal producer records and receipt but does not advance this
+carrier; the fixed workflow's earlier abort retention is a different caller
+phase, not an authored failed-body transition.
+
 A body must finish with successful required producers before the next body can
 start. Rejected validation, missing/failed producer records, infrastructure abort,
 or failed evidence verification stop progression. Native failed tuner records

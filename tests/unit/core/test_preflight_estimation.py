@@ -244,6 +244,7 @@ def test_generated_name_guard_bytes_remain_in_assembly_identity(monkeypatch):
     "helper_path",
     [
         "workflows/tuner_preparation.py",
+        "workflows/research_history.py",
         "workflows/plugin_staging.py",
         "nodes/ml_hyperparameter_tune_agent/probe_data.py",
         "core/training_seeds.py",
@@ -285,7 +286,8 @@ def test_probe_helper_change_invalidates_identity_profile_and_run_lock(
     lock_path = Path(workspace) / "run_invariants_lock.json"
     original_lock = lock_path.read_bytes()
     helper = Path(providers.__file__).resolve().parents[1] / helper_path
-    native_before = providers.resolve_preflight_estimator().identity()
+    native_profile = providers.resolve_preflight_estimator()
+    native_before = native_profile.identity()
     external = profile(tmp_path)
     original_read = Path.read_bytes
 
@@ -299,6 +301,11 @@ def test_probe_helper_change_invalidates_identity_profile_and_run_lock(
     assert native_after.model_dump(exclude={"assembly_sha256"}) == native_before.model_dump(
         exclude={"assembly_sha256"}
     )
+    with pytest.raises(ValueError, match="changed"):
+        with providers.bind_preflight_estimator(
+            providers.resolve_preflight_estimator(), expected=native_before
+        ):
+            pytest.fail("changed source must refuse the old expected identity")
     with pytest.raises(ValueError, match="not qualified"):
         external.identity()
     after = compose_run_task_bindings(manifest)
