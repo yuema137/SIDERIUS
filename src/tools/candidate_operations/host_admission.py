@@ -140,14 +140,10 @@ class LedgerSlot(HostSlot):
             queued=prior.queued,
         ).replacing((*prior.entries(), entry))
         # Fail closed: the entry exists before any child can.
+        # The submit caller owns cleanup through this write, marker publication
+        # and the spawn call as one continuous pre-bind interval.
         write_state(self.root, state)
-        try:
-            self._publish(path)
-        except BaseException:
-            # No spawn can occur until publication returns. Release under the
-            # admission lock even if publication was interrupted midway.
-            self.spawn_failed(record.submission.request_id)
-            raise
+        self._publish(path)
 
     def _publish(self, path: Path) -> None:
         placement = self.admitted.placement

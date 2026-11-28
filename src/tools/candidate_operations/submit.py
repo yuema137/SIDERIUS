@@ -293,18 +293,19 @@ def _claim_and_spawn(
         from .loop_resume import reserve
 
         reserve(record)
-    slot.reserve(path, record)
-    observation: Literal["starting", "queued", "operation_failed"] = slot.observation
+    spawn_attempted = False
     try:
+        slot.reserve(path, record)
+        observation: Literal["starting", "queued", "operation_failed"] = slot.observation
+        spawn_attempted = True
         child = spawn(path, env)
     except BaseException as error:
-        if not isinstance(error, OSError):
-            # Interrupted before any child was bound: leave no ledger entry behind.
-            # A child already forked (Ctrl-C inside Popen) finds its entry gone when
-            # it confirms it under the ledger lock, and ends without running (#1108).
-            slot.spawn_failed(submission.request_id)
-            raise
+        # The ledger lock is still held. Before spawn this entry is unstarted;
+        # during Popen an unconfirmed child may exist, but must confirm its grant
+        # under that lock before work. Revocation keeps that path fail closed.
         slot.spawn_failed(submission.request_id)
+        if not spawn_attempted or not isinstance(error, OSError):
+            raise
         # Popen failure means no executed child; any other ambiguous failure propagates
         # with the already-durable claim intact and is never retried automatically.
         publish(
