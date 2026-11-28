@@ -1519,6 +1519,25 @@ The planner and reflector prompts render, from landed authorities:
   source; Trial and single_file rounds keep "Recommend increasing trial_portion".
   With no matching role (`round_workload=None`) the block names both owners
   instead of choosing one;
+* **shared data-volume guidance (issue #1504, SYSTEM)** — the reflector SYSTEM
+  follows Data Volume Context's executed workload and control ownership. A
+  coverage mismatch is explained before changing `loss_type` / `lr`; a portion
+  increase is recommended only if that control applies to the executed mode,
+  respecting binding validation ceilings. Selected-file or unknown ownership
+  calls for checking selected data/effective coverage against the baseline and
+  operator review of supported scope configuration, not an invented fractional
+  control. The existing `trial_portion < 0.1` / `±5%` reliability guidance is
+  conditional on context identifying actual executed fractional `trial_portion`.
+  A binding ceiling does not remove that low-volume reliability diagnosis;
+  recommending higher `trial_portion` additionally requires an adjustable control
+  and a ceiling permitting its increase. Those numerical thresholds are unchanged;
+  configured plan values alone do not establish executed ownership. This
+  intentionally changes every reflector SYSTEM, preserving the USER renderer
+  and raw execution records. `prompts.py` participates in rendering and native
+  planner content/assembly identities, so old pins and source-bound locks must
+  refuse the new source. Archives are not rewritten or relabelled; historical
+  qualification requires the original bound source/environment or an explicitly
+  supported, newly qualified experiment-owned route;
 * **validation ceiling disclosure (issue #1496)** — when
   `validation_max_portion` reduced an executed portion below its source value,
   the Data Volume Context says so, in every round mode, one line per capped
