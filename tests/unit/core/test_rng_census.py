@@ -453,3 +453,14 @@ def test_regular_package_precedes_same_named_module_and_namespace(tmp_path: Path
         },
     )
     assert census(examples, import_roots=(source, examples)) == (set(), set())
+
+
+def test_relative_local_torch_is_not_an_external_torch_import(tmp_path: Path):
+    _write_modules(
+        tmp_path,
+        {
+            "pkg/torch.py": "draw = 1\n",
+            "pkg/worker_main.py": "from .torch import draw\n",
+        },
+    )
+    assert census(tmp_path) == (set(), set())

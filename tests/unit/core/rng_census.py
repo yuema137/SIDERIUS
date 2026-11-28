@@ -155,7 +155,11 @@ def _imports_torch(tree: ast.Module) -> bool:
             a.name.split(".")[0] == "torch" for a in node.names
         ):
             return True
-        if isinstance(node, ast.ImportFrom) and (node.module or "").split(".")[0] == "torch":
+        if (
+            isinstance(node, ast.ImportFrom)
+            and node.level == 0
+            and (node.module or "").split(".")[0] == "torch"
+        ):
             return True
     return False
 
