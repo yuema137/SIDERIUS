@@ -114,8 +114,8 @@ class GeneratedArtifactDeclaration(FrozenModel):
 
 
 class GeneratedProgramResourceRequest(FrozenModel):
-    wall_time_s: float = Field(gt=0.0)
-    max_host_memory_gb: float = Field(gt=0.0)
+    wall_time_s: float = Field(gt=0.0, allow_inf_nan=False)
+    max_host_memory_gb: float = Field(gt=0.0, allow_inf_nan=False)
     preferred_device: Literal["cpu"] = "cpu"
     max_artifact_count: int = Field(default=8, ge=0, le=64)
     max_artifact_bytes: int = Field(default=16 * 1024 * 1024, ge=0)

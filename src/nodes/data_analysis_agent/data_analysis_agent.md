@@ -296,6 +296,25 @@ so the capability probe and the fsync'd request publication are charged to the
 allocation; the program timeout (`min(per_skill_timeout_s,
 resource_request.wall_time_s)`, or less when the caller passes the remaining
 allocation) starts at launch, and the program stops at the earlier of the two.
+`GeneratedProgramResourceRequest.wall_time_s` and `max_host_memory_gb` must be
+positive finite numbers. The shared schema validates both LLM drafts before
+source publication and persisted executable declarations during
+`load_generated_program`; NaN and either infinity are refused. An invalid
+draft gets the existing bounded representation repair, which cannot replace a
+resource decision with a different value. A caller-permitted fresh generation
+may supply a corrected request. Positive finite requests across scales retain
+their existing values, defaults, JSON schema and serialization; actual execution
+still applies the caller's envelope and remaining allocation.
+
+Old non-finite resource declarations remain immutable archive bytes, inspectable
+through the canonical record decoder, but cannot be loaded as executable
+`GeneratedAnalysisProgram` declarations. No legacy execution bypass, clamping or
+archive rewriting is provided. This corrects invalid admission rather than
+changing the record encoding version. The schema source participates in the
+runtime identity below, so current reuse still requires the matching runtime
+identity even for a finite archived program. Exact historical reproduction
+retains the original framework/environment pin in the external experiment;
+this admission change does not qualify an old profile for current execution.
 Termination uses the same wrapper as skill workers,
 `agent.data_analysis.process_termination.terminate_process_group`, which owns
 the shared poll interval (`SUPERVISION_POLL_S`, 0.02 s), SIGTERM grace
