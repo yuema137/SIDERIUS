@@ -125,6 +125,22 @@ A continuing deadline takes precedence over admission and records one late
 receipt. Valid requests and `ToolCallResult` payloads are unchanged. These
 checks do not add argument-schema validation or tool execution.
 
+SDK function calls must explicitly carry `type="function"`. A compatible server
+omitting this field is refused by the current contract; no missing-type fallback
+is inferred. This records the admission rule, not provider qualification.
+`tool_admission.require_complete_finish` owns the canonical finish rule and
+`require_single_call_count` owns the count rule. `require_single_call` retains both
+checks for direct callers and SDK admission; normalization checks finish once for
+every response, then checks count when selecting a single declared tool.
+
+Normalization retains the first refusal in validation order: incomplete finish,
+unsupported response part, then mode-specific JSON/tool/text admission. Later
+checks still run without replacing that cause. Fixed diagnostic text and exception
+class names do not include tool argument values. Invalid normalized completions
+remain unavailable to tool selection: the bridge records measured usage once and
+applies its deadline before `validate_completion` raises the existing `APIError`.
+Accepted requests and results keep their existing representation.
+
 ## Retry, lifecycle, and errors
 
 Each invocation creates and closes its own asynchronous HTTP/SDK clients.

@@ -73,6 +73,10 @@ def sdk(monkeypatch, tmp_path):
         pytest.param(response(finish=None), id="unknown_finish"),
         pytest.param(response([call(name="not_offered")]), id="undeclared"),
         pytest.param(response([call(identity="")]), id="empty_id"),
+        pytest.param(
+            response([{"id": "call_1", "function": {"name": "inspect", "arguments": "{}"}}]),
+            id="missing_type",
+        ),
         pytest.param(response([call(arguments='{"value":')]), id="malformed"),
         pytest.param(response([call(arguments="[]")]), id="array"),
         pytest.param(response([call(arguments="7")]), id="scalar"),
