@@ -78,8 +78,12 @@ from tools.candidate_console.add_task import AddTaskRefused, TaskPlan, publish_t
 path = Path(sys.argv[1])
 plan = TaskPlan(path, b'original', {}, b'losing write', path.parent)
 flock = fcntl.flock
+announced = False
 def announce(fd, mode):
-    print('locking', flush=True)
+    global announced
+    if not announced:
+        print('locking', flush=True)
+        announced = True
     return flock(fd, mode)
 fcntl.flock = announce
 try:
