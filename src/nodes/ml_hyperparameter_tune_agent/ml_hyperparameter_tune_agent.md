@@ -1516,7 +1516,16 @@ The planner and reflector prompts render, from landed authorities:
   shows `formal_portion` / `formal_eval_portion` as operator-set and advises
   against recommending `trial_portion`, which cannot change Formal training; with
   `'agent'` the training portion is `plan.trial_portion` and the advice names that
-  source; Trial and single_file rounds keep "Recommend increasing trial_portion".
+  source; Trial rounds keep "Recommend increasing trial_portion". A `single_file`
+  round reports `None` with no fractional training/evaluation portion: its child
+  selects the configured training file and neither `trial_portion` nor
+  `train_portion` changes that selected-file workload. The advice asks to check
+  the selected file and effective `training_psd_segments` against
+  `baseline_psd_segments` and baseline file coverage before attributing poor
+  scores to hyperparameters; broader coverage requires operator review of
+  supported training-scope configuration, not an automatic file/mode change.
+  Configured portions, clamps and provenance remain recorded, but single-file
+  advice does not present fractional caps as executed data-volume controls.
   With no matching role (`round_workload=None`) the block names both owners
   instead of choosing one;
 * **shared data-volume guidance (issue #1504, SYSTEM)** — the reflector SYSTEM
@@ -1540,7 +1549,7 @@ The planner and reflector prompts render, from landed authorities:
   supported, newly qualified experiment-owned route;
 * **validation ceiling disclosure (issue #1496)** — when
   `validation_max_portion` reduced an executed portion below its source value,
-  the Data Volume Context says so, in every round mode, one line per capped
+  the Data Volume Context says so for fractional Trial/Formal workloads, one line per capped
   field: `⚠ validation_max_portion capped <field> at <executed>, below its
   source value <source> (<owner>)`. `feedback.py::executed_validation_clamps`
   reads planning's own before/after pair (`PreparedAttempt._planned_portions`

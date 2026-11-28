@@ -16,9 +16,11 @@ import pytest
 from agent.prompts import get_reflector_user_prompt
 from agent.schemas.hyperparam_tuning import HyperparamTuningInput, TrialConfig
 from agent.schemas.storage import LocalStorageConfig, StorageConfig
+from execute_tools.dataset_config import bind_dataset_profile
 from nodes.ml_hyperparameter_tune_agent import HyperparamTuningAgent
 from tests.helpers.run_seed import TEST_RUN_SEED
 from tests.helpers.scoring_stubs import stub_scoring
+from tests.helpers.two_family_profile import make_two_family_profile
 from tests.unit.agent.tune_ml_hyperparam_agent.test_tuning_agent import (
     FAKE_PLAN_WITH_TRIAL,
     FAKE_REFLECT_RESPONSE,
@@ -27,7 +29,7 @@ from tests.unit.agent.tune_ml_hyperparam_agent.test_tuning_agent import (
 )
 
 
-def _run_real_route(tmp_path, *, authored=None, **settings):
+def _run_real_route(tmp_path, *, authored=None, history=(), **settings):
     """Capture the real reflector boundary and the already persisted config."""
     plan = {
         **deepcopy(FAKE_PLAN_WITH_TRIAL),
@@ -40,7 +42,7 @@ def _run_real_route(tmp_path, *, authored=None, **settings):
     configs = tmp_path / "configs"
     configs.mkdir()
     captured = []
-    records = []
+    records = deepcopy(list(history))
 
     def reflect(exp_id, hypothesis, results, context, **kwargs):
         persisted = configs / f"trial_config_{exp_id}.json"
@@ -287,22 +289,71 @@ def test_non_binding_validation_ceiling_keeps_source_knob_advice(tmp_path):
     )
 
 
-def test_single_file_round_data_volume_wording(tmp_path):
-    """Witness (#1496) for single_file wording: no executed portions are reported."""
-    blocks = _real_route_blocks(
-        tmp_path,
-        authored={"trial_portion": 0.37, "train_portion": 0.61},
-        is_trial=False,
-        max_rounds=1,
+@pytest.mark.parametrize(
+    "file_index,trial_portion,train_portion,segments,baseline_segments,ceiling",
+    [(6, 0.37, 0.61, 4, 400, None), (7, 0.73, 0.89, 4000, 40000, 0.19)],
+)
+def test_single_file_round_data_volume_wording(
+    tmp_path, file_index, trial_portion, train_portion, segments, baseline_segments, ceiling
+):
+    """Real single-file preparation must not advise an unused fractional knob.
+
+    Selected file and geometry vary independently from authored fractions;
+    even a configured fraction ceiling must not become execution-volume advice.
+    Reverting #1504 fails the exact USER block and no-knob assertions.
+    """
+    profile = make_two_family_profile(
+        num_files=20, psd_segment_length=200_000, segments_per_file=segments
     )
-    portions = blocks["single_file"].split("  round_mode", 1)[1]
-    assert portions == (
+    with bind_dataset_profile(profile):
+        config, provenance, context, prompt = _only_mode(
+            _run_real_route(
+                tmp_path,
+                authored={"trial_portion": trial_portion, "train_portion": train_portion},
+                history=[
+                    {
+                        "exp_id": "baseline_reference",
+                        "status": "success",
+                        "model_type": "punet",
+                        "timestamp": "2026-01-01T00:00:00",
+                        "params": {},
+                        "training_psd_segments": baseline_segments,
+                    }
+                ],
+                file_index=file_index,
+                is_trial=False,
+                max_rounds=1,
+                validation_max_portion=ceiling,
+            ),
+            "single_file",
+        )
+    assert config.file_index == file_index
+    expected_trial = trial_portion if ceiling is None else ceiling
+    expected_train = train_portion if ceiling is None else ceiling
+    assert (config.trial_portion, config.train_portion) == (expected_trial, expected_train)
+    assert context["trial_portion"] is None and context["eval_portion"] is None
+    assert context["training_psd_segments"] == segments
+    assert context["baseline_psd_segments"] == baseline_segments
+    events = {event.field_path: event for event in provenance.events}
+    if ceiling is not None:
+        for field, proposed in (("trial_portion", trial_portion), ("train_portion", train_portion)):
+            assert events[field].proposed == repr(proposed)
+            assert events[field].executed == repr(ceiling)
+    block = prompt.split("### Data Volume Context:", 1)[1].split("### INSTRUCTIONS:", 1)[0]
+    assert f"training_psd_segments : {segments}  (PSD segments used for training)" in block
+    assert f"baseline_psd_segments : {baseline_segments}  (baseline trained on this many)" in block
+    assert block.split("  round_mode", 1)[1] == (
         "            : single_file\n"
-        "  trial_portion         : None  (training portion; planner-set plan.trial_portion)\n"
-        "  eval_portion          : None  (evaluation portion; single_file workload)\n"
-        "  ⚠ If training_psd_segments << baseline_psd_segments, poor scores may be from\n"
-        "     insufficient data, NOT bad hyperparameters. Recommend increasing trial_portion.\n\n"
+        "  trial_portion         : None  (no fractional training portion; selected-file workload)\n"
+        "  eval_portion          : None  (no fractional evaluation portion; selected-file workload)\n"
+        "  Check the selected training file and effective training_psd_segments against\n"
+        "  baseline_psd_segments and the baseline's file coverage before attributing\n"
+        "  poor scores to hyperparameters. If broader coverage is needed, ask the\n"
+        "  operator to review the supported training-scope configuration.\n\n"
     )
+    assert "Recommend increasing" not in block
+    assert "planner-set plan.trial_portion" not in block
+    assert "validation_max_portion capped" not in block
 
 
 pytestmark = pytest.mark.usefixtures("synthetic_run_authorities")
