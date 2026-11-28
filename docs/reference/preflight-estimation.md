@@ -94,6 +94,52 @@ and task-composition binding. Both native and external identities enter new
 workspace semantic fingerprints and are rechecked while bound. A changed source
 or unknown assembly fails closed; there is no fallback to a different estimator.
 
+Probe-input source coverage includes
+`nodes/ml_hyperparameter_tune_agent/probe_data.py`, which projects the composed
+attempt into `TaskProbeDataSpec`; `core/training_seeds.py` and `core/seeding.py`,
+which compute its epoch-zero subsampling seed; `execute_tools/task_data_path.py`,
+which owns sampling transport, scope capabilities and batch ceilings; and
+`execute_tools/evaluation_execution.py`, whose bound executor controls whether
+an evaluation scope is transported for local probing. These sources are bound
+even when a particular attempt does not use composed task data.
+Shape preparation also binds `agent/skills/model_io_probe_skill.py`,
+`agent/skills/training_skill/estimator.py`,
+`agent/schemas/model_io_contract.py` and `agent/skills/model_output_geometry.py`:
+the wrapper calls their concrete input builder, shape realization,
+output-shape resolution and segmentation-size resolution, and the shape
+contract's runtime validators and methods determine legal geometry.
+
+`tests/unit/core/test_estimation_source_coverage.py` derives the probe projection
+boundary from the production `build_attempt_task_probe_data` callable. It follows
+tuner-local helpers and seed-plan/derivation owners, then checks their direct
+first-party imports against the actual digest payload. Additional roots come
+from the wrapper's called input-builder, shape and segmentation helpers; their
+same-directory helpers and direct first-party imports are covered too. The
+guard verifies that these selected names still have calls in the wrapper.
+External interface owners are leaves. Module imports are conservatively checked,
+with explicit exclusions
+for seed-record publication and the training-time estimator's dataset annotation
+and step-count resolver: the selected projection/segmentation APIs do not call
+them. New unclassified imports or stale exclusions fail.
+The guard also walks local function references from the selected segmentation
+resolver and rejects a newly reachable reference to either excluded training-time
+dependency. This is a static check of ordinary local calls, not dynamic dispatch
+or an arbitrary Python call-graph proof.
+This bounded guard does not certify the entire estimator's transitive import
+closure. The explicit source list in `estimation_assembly_digest` remains the
+production authority.
+
+Adding these previously omitted owners intentionally changes the assembly hash,
+including for unchanged legal configurations. Composition semantic fingerprints
+therefore change, and `run_invariants` refuses an old workspace's
+`task_composition_fingerprint` on resume. Previously qualified external profiles
+refuse the new assembly until independently requalified. Keep the historical
+source/profile pair for old workspaces; qualify a new explicit experiment-owned
+profile for a fresh workspace. No lock migration or qualification bypass is
+provided. Mutation regressions in `test_preflight_estimation.py` exercise the
+native identity, external-profile refusal and composition/run-lock refusal for
+each of these owners without changing execution semantics.
+
 The parent snapshots the active identity into `IsolatedProbeSpec`; the child
 independently resolves the installed provider and verifies the exact identity
 before model construction or task-data probing. New structural results carry
