@@ -74,11 +74,13 @@ no hidden contracts, no silent defaults.
   unlisted `kind`) labels in `render_expert_context`, and the
   `ProposerDataAnalysisEvidence` `report_ref.logical_ref`, `question_id`,
   `finding_id`, `method_skill_ids` / `method_generated_program_ids` items and
-  `QuantitativeResult` `result_key` / `unit` in
+  `QuantitativeResult` `result_key` / `unit` and literal string `value` in
   `render_data_analysis_evidence` (#1465, #1497; empty labels keep
   their bytes; deduplication keys on the raw `source_ref`). Multiline labels
   and labels beginning with a double quote use JSON string encoding so distinct
-  raw labels remain distinguishable. Evidence prose remains multiline.
+  raw labels remain distinguishable. Evidence prose remains multiline. Only string measurement values use this
+  encoding; ordinary single-line strings and all non-string scalar formatting
+  remain unchanged. Canonical report and protocol values are not rewritten.
 - `ProposalOutput.baseline_config` validates supplied `train_config` through
   `TrainConfig` before the proposer exits structural repair. It forwards normalized
   supplied values without filling omissions or removing extension keys. Null or
