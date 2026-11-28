@@ -23,6 +23,7 @@ from agent.schemas.interpretation import InterpretationInput, InterpretationOutp
 from core.durable_io import publish_bytes_write_once
 from core.execution_deadline import active_deadline, stopped_by
 from core.generated_artifact_name import validate_generated_artifact_name
+from core.record_encoding import ENCODING_VERSION, EncodingVersion, model_record_value
 
 
 class _AnalysisQuestionDraft(FrozenModel):
@@ -53,6 +54,7 @@ class _AnalysisBriefGenerationRecord(FrozenModel):
 
 
 class _PrimaryInterpretationRecord(FrozenModel):
+    input_encoding_version: EncodingVersion | None = None
     input_sha256: str
     output_sha256: str
     output: InterpretationOutput
@@ -164,9 +166,15 @@ def persist_or_resume_primary_interpretation(
     path = _primary_record_path(inp)
     if path is None:
         return interpretation
-    input_digest = canonical_sha256(inp.model_dump(mode="json"))
+    input_digest = canonical_sha256(model_record_value(inp))
     if path.exists():
         record = _PrimaryInterpretationRecord.model_validate_json(path.read_bytes())
+        if record.input_encoding_version is None:
+            legacy_digest = canonical_sha256(inp.model_dump(mode="json"))
+            if legacy_digest != input_digest:
+                raise AnalysisBriefResumeMismatchError(
+                    "legacy primary interpretation cannot verify a lossless non-finite input"
+                )
         if record.input_sha256 != input_digest:
             raise AnalysisBriefResumeMismatchError(
                 "persisted primary interpretation belongs to a different input"
@@ -178,6 +186,7 @@ def persist_or_resume_primary_interpretation(
             )
         return primary
     record = _PrimaryInterpretationRecord(
+        input_encoding_version=ENCODING_VERSION,
         input_sha256=input_digest,
         output_sha256=canonical_sha256(interpretation),
         output=interpretation,

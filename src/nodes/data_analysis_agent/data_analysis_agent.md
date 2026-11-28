@@ -116,6 +116,12 @@ Fixed-workflow entry points accept `--analysis_source_prompt`. Standalone caller
 may use `agent.data_analysis.source_scope.apply_source_prompt(inp, prompt)` or
 construct a validated `DataAnalysisInput.source_scope` directly; both routes use
 the same plan-resolution and materialization guards.
+`apply_source_prompt` rebuilds through full `DataAnalysisInput` validation using
+the shared lossless `model_record_value` projection. Nested arbitrary asset
+metadata retains NaN, positive/negative infinity, null and strings; applying a
+lock cannot collapse those scientific identities or widen the declared scope
+or access policy. Corrected non-finite identities can change digest-bearing
+prompts; historical reproduction retains its external framework/environment pin.
 
 ## Python API usage
 
