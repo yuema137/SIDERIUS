@@ -3522,3 +3522,37 @@ review after source/recovery removal, and missing/corrupt/unrecorded recovery re
 
 `tests/browser/named_versions.mjs` witnesses shared-list ordering, historical selection
 preservation across Save and delayed history loading, and the Prepare current reset.
+
+### Page-local intent operations-store provenance
+
+`intent-store.js` owns only the browser predicate for page-local provenance:
+`matches(record)` requires a nonempty producing `record.storeId` equal to
+`consoleSession.operationsStoreId`; `blocked(record)` recognizes retained foreign
+or currently unverifiable records. The identity is the existing opaque
+`ChoicesView.operations_store_id`, shared conceptually with `reusable-intents.js`.
+This helper adds no persistence, dispatch or admission authority.
+
+`native-chain.js` binds a readiness review and its frozen pending launch to that
+store. `app.js` binds legacy preparation, readiness review and candidate launch.
+Unknown store identity and another store disable check, retry, launch and intent
+replacement; handler guards also reject programmatic events. UUIDs, payloads and
+review evidence remain in memory. The status names both the producing store and
+the current store (or `unknown`) and directs reconnection to the producing store.
+An explicit Monitor UUID remains an independent user observation, not permission
+to replay an intent.
+
+Same-store reconnect permits native UUID observation and explicit same-UUID retries;
+legacy retries retain the original payload and native idempotent admission remains
+the owner of effects. No reconnect automatically POSTs. Session revision and
+store provenance fence delayed callbacks; review generation also advances on
+`console-store`, which can occur without changing session revision. Legacy
+preparation polling refuses to read a retained UUID against another store. A
+known-UUID-only connection may have no store identity until `choices()` succeeds;
+intent actions remain blocked during that interval.
+
+`tests/browser/store_bound_intents.mjs` loads the shipped controllers and DOM in
+Chromium against a real loopback HTTP server. Synthetic admission holds responses
+across two store identities with identical task/choice identifiers. It records
+zero foreign-store old-UUID reads or payload POSTs, retained evidence, late review
+fencing, unknown-store blocking and same-store recovery. Its dispatch counter
+belongs to the synthetic fixture, not a scientific/native execution claim.

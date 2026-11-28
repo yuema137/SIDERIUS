@@ -1,7 +1,7 @@
 /* Native service owns execution and identity; page collects explicit requests and renders observations. */
 (() => {
   'use strict';
-  const $ = id => document.getElementById(id);
+  const $ = id => document.getElementById(id), store = window.intentStore;
   let choices = [], preparation = null, review = null, launch = null;
   let monitorId = '', cursor = 0, logText = '', polling = false, connected = false, graphResultsAttemptedFor = '';
   let monitorEpoch = 0, generation = 0, invalidRoute = false;
@@ -50,12 +50,12 @@
   }
   function controls() {
     $('draft').disabled = !connected || !choices.length || preparation !== null;
-    $('prepare-button').disabled = !connected || !choices.length || !!preparation?.pending || !!preparation?.accepted;
+    $('prepare-button').disabled = !connected || !choices.length || !window.consoleSession.operationsStoreId || store.blocked(preparation) || !!preparation?.pending || !!preparation?.accepted;
     say('prepare-button', preparation ? (preparation.pending ? 'Submitting preparation…' : preparation.accepted ? 'Preparation submitted' : 'Retry same preparation') : 'Prepare request');
-    $('new-preparation').disabled = !connected || !!preparation?.pending || !!launch?.pending;
-    $('launch-button').disabled = !connected || !review || !review.credential_readiness?.ready || !!launch?.pending || !!launch?.accepted;
+    $('new-preparation').disabled = !connected || store.blocked(preparation) || store.blocked(launch) || !!preparation?.pending || !!launch?.pending;
+    $('launch-button').disabled = !connected || !store.matches(review) || !review.credential_readiness?.ready || !!launch?.pending || !!launch?.accepted;
     say('launch-button', launch ? (launch.pending ? 'Submitting candidate…' : launch.accepted ? 'Candidate submitted' : 'Retry same candidate launch') : 'Launch candidate');
-    $('refresh-review').disabled = !connected || !review || !!launch?.pending || !!launch?.accepted;
+    $('refresh-review').disabled = !connected || !store.matches(review) || !!launch?.pending || !!launch?.accepted;
     $('monitor-button').disabled = !connected;
   }
   $('task').addEventListener('change', limits);
@@ -80,11 +80,11 @@
     } catch (error) {
       if (!error.stale) say('prepare-status', 'Configured tasks unavailable: ' + error.message);
     }
-    controls();
+    showIntentStore();
   }
   window.consoleSession.subscribe(state => {
-    connected = state.connected; monitorEpoch++;
-    controls();
+    connected = state.connected; monitorEpoch++; generation++;
+    showIntentStore();
     if (connected) { if (!window.consoleNavigation?.operation) void loadChoices(); void poll(); }
     else {
       if (!window.consoleNavigation?.operation) { $('operation-id').value = ''; say('remembered-operation', ''); }
@@ -93,6 +93,13 @@
       if (launch?.pending) say('launch-status', 'Submission unconfirmed after connection change. Read this UUID or retry the same frozen request.');
     }
   });
+  function showIntentStore() {
+    for (const [record, target] of [[preparation, 'prepare-status'], [launch, 'launch-status']]) {
+      if (record && !store.matches(record)) say(target, store.message(record));
+    }
+    controls();
+  }
+  window.addEventListener('console-store', () => { generation++; showIntentStore(); });
   window.addEventListener('console-view', event => {
     invalidRoute = !event.detail.valid;
     if (invalidRoute) { monitorEpoch++; return; }
@@ -102,6 +109,7 @@
     if (connected) void poll();
   });
   $('new-preparation').addEventListener('click', () => {
+    if (!connected || store.blocked(preparation) || store.blocked(launch)) return;
     generation++; preparation = null; review = null; launch = null;
     $('review').replaceChildren(); say('prepare-id', ''); say('candidate-id', '');
     say('prepare-status', 'Edit the draft, then explicitly prepare a new request.');
@@ -110,11 +118,11 @@
   });
   $('prepare-form').addEventListener('submit', async event => {
     event.preventDefault();
-    if (!connected || preparation?.pending || preparation?.accepted) return;
+    if (!connected || !window.consoleSession.operationsStoreId || store.blocked(preparation) || preparation?.pending || preparation?.accepted) return;
     if (!preparation) {
       const advice = id => $(id).value || null;
       const id = crypto.randomUUID();
-      preparation = { id, pending: false, accepted: false, payload: { operation_id: id, task_id: $('task').value, run_name: $('run-name').value,
+      preparation = { storeId: window.consoleSession.operationsStoreId, id, pending: false, accepted: false, payload: { operation_id: id, task_id: $('task').value, run_name: $('run-name').value,
         proposal_advice: advice('proposal-advice'), implementation_advice: advice('implementation-advice'), validation_advice: advice('validation-advice') } };
       say('prepare-id', 'Preparation UUID: ' + id); remember(id);
     }
@@ -122,11 +130,12 @@
     current.pending = true; controls(); say('prepare-status', 'Submitting preparation. The draft is frozen for safe retries.');
     try {
       const handle = await api('preparations', current.payload);
+      if (current !== preparation || !store.matches(current)) return;
       current.accepted = true;
       say('prepare-status', 'Preparation submission observed: ' + handle.observation + '. Reading native status…');
       setMonitor(current.id); await poll();
     } catch (error) {
-      if (error.stale) return;
+      if (error.stale || current !== preparation || !store.matches(current)) return;
       say('prepare-status', 'Submission outcome is unconfirmed or refused: ' + error.message + '. Read this UUID or retry the same request; use New preparation to change inputs.');
     } finally { current.pending = false; controls(); }
   });
@@ -135,18 +144,18 @@
     const finishing = status.finishing ? ' · Finishing: Native result is available; the wrapper is still finishing.' : '';
     return `State: ${status.state}${native}${finishing}`;
   }
-  $('refresh-review').addEventListener('click', async () => { review = null; controls(); await readPreparation(); });
+  $('refresh-review').addEventListener('click', async () => { if (!store.matches(preparation)) return; review = null; controls(); await readPreparation(); });
   async function readPreparation() {
-    if (!preparation?.accepted || preparation.reviewBlocked || review) return;
+    if (!connected || !store.matches(preparation) || !preparation?.accepted || preparation.reviewBlocked || review) return;
     const current = preparation, currentGeneration = generation;
     try {
       const status = await api('operations/' + current.id);
-      if (current !== preparation) return;
+      if (current !== preparation || !store.matches(current) || currentGeneration !== generation) return;
       say('prepare-status', describe(status));
       if (status.kind === 'prepare' && status.state === 'completed' && status.receipt_available) {
         const result = await api('preparations/' + current.id + '/review');
-        if (currentGeneration !== generation) return;
-        review = result;
+        if (currentGeneration !== generation || current !== preparation || !store.matches(current)) return;
+        review = {...result, storeId: current.storeId};
         const dl = document.createElement('dl'); dl.className = 'facts'; $('review').replaceChildren(dl);
         facts(dl, [ ['Task', `${result.task_label} (${result.task_id})`], ['Run name', result.run_name], ['Preparation UUID', result.prepare_operation_id],
           ['Stages', result.stages.join(' → ')],
@@ -166,23 +175,25 @@
       }
     } catch (error) {
       if (error.stale) return;
-      if (current === preparation) say('prepare-status', 'Observation stale or review unavailable: ' + error.message + '. This does not establish whether the operation stopped.');
+      if (current === preparation && store.matches(current) && currentGeneration === generation) say('prepare-status', 'Observation stale or review unavailable: ' + error.message + '. This does not establish whether the operation stopped.');
     }
   }
   $('launch-button').addEventListener('click', async () => {
-    if (!connected || !review || !review.credential_readiness?.ready || launch?.pending || launch?.accepted) return;
+    if (!connected || !store.matches(review) || store.blocked(launch) || !review.credential_readiness?.ready || launch?.pending || launch?.accepted) return;
     if (!launch) {
       const id = crypto.randomUUID();
-      launch = { id, pending: false, accepted: false, payload: { candidate_operation_id: id, prepare_operation_id: review.prepare_operation_id, expected_prepared_digest: review.prepared_digest } };
+      launch = { storeId: review.storeId, id, pending: false, accepted: false, payload: { candidate_operation_id: id, prepare_operation_id: review.prepare_operation_id, expected_prepared_digest: review.prepared_digest } };
       say('candidate-id', 'Candidate UUID: ' + id); remember(id);
     }
     const current = launch; current.pending = true; controls();
     say('launch-status', 'Submitting the explicitly reviewed candidate…');
     try {
-      const handle = await api('candidates', current.payload); current.accepted = true;
+      const handle = await api('candidates', current.payload);
+      if (current !== launch || !store.matches(current)) return;
+      current.accepted = true;
       say('launch-status', 'Candidate submission observed: ' + handle.observation + '. Read status below for the native outcome.'); setMonitor(current.id); await poll();
     } catch (error) {
-      if (error.stale) return;
+      if (error.stale || current !== launch || !store.matches(current)) return;
       if (['stale_review', 'integrity', 'task_policy', 'conflict', 'not_prepared'].includes(error.code)) {
         preparation.reviewBlocked = true;
         review = null;
