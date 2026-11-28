@@ -306,9 +306,16 @@ def record_protected_phase(phase: Literal["training", "inference"]):
                 startup.receipt.error is not None or startup.receipt.consumed is None
             ):
                 result["status"] = "aborted_infrastructure"
-                result["message"] = (
-                    startup.receipt.error or "inference child did not acknowledge authorization"
-                )
+                # Missing acknowledgement is downstream of an existing protection
+                # stop. A recorded startup error retains its previous precedence.
+                if (
+                    startup.receipt.error is not None
+                    or protection is None
+                    or protection.decision.status != "stop"
+                ):
+                    result["message"] = (
+                        startup.receipt.error or "inference child did not acknowledge authorization"
+                    )
             if result.get("status") not in {"success", "skipped_resource_admission"}:
                 try:
                     _cleanup_attempt(
