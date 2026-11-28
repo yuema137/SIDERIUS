@@ -5,7 +5,8 @@ UTF-8 convention for Data Analysis, generated skills and the judge/rubric
 consumers. Its original `value: Any -> bytes` API delegates to
 `core.canonical_json.canonical_json_bytes(..., ensure_ascii=False)`.
 `common.canonical_sha256(value: Any) -> str` and
-`common.replay_json_bytes(value: Any, *, version=...) -> bytes` likewise retain
+`common.replay_json_bytes(value: Any, *, version: EncodingVersion | None) -> bytes`
+likewise retain
 their public signatures and explicitly select that policy in the shared core
 mechanism. Core defaults to ASCII escaping; consumers must not interchange
 the two conventions. SHA hashes exactly its selected convention's bytes.
@@ -80,7 +81,7 @@ its delegated authority unbound. This does not claim a recursive core closure:
 the existing upstream `core.record_encoding` dependency remains a distinct
 owner. Canonical bytes and artifact identities remain stable through this
 consolidation, while rendering/native planner assembly source identities move.
-Old explicit rendering qualifications, planner pins and composed locks refuse
+Old explicit rendering qualifications, planner pins and profile-composed locks refuse
 changed source. Keep the original source/environment for historical bindings,
 or qualify and bind the new source explicitly in a fresh workspace. Do not
 rewrite archived identities, bytes or locks to accept the refactor.

@@ -305,7 +305,7 @@ native planner assembly source identities. Old expected identities and
 profile-composed run locks refuse changed source; archived bytes and bindings
 are never relabelled to force reuse.
 
-Identity impact: new native file digests change because of encoding metadata,
+Encoding-v1 identity impact: new native file digests change because of encoding metadata,
 and new adaptor record digests change because of `encoding_version`. Non-finite
 canonical output digests change; finite canonical values, declarations and
 custom-adaptor manifests retain their existing bytes. Archived files, receipts
