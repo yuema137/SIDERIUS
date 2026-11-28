@@ -405,13 +405,16 @@ def run_admission_preflight(
 
     # Phase K: per-mode VRAM-budget pick. plan.is_trial decides
     # which ceiling applies for THIS round; the unselected one is
-    # ignored. When the chosen budget is None the skill still runs
-    # but falls back to free×0.8 defensive behaviour (no operator
-    # ceiling) — the memory's vram_*_gb fields are omitted in that
-    # case so the planner sees "this round wasn't operator-budgeted."
+    # ignored. None supplies no additional operator ceiling; hardware-cap
+    # resolution stays with the skill. The memory's vram_*_gb fields are
+    # omitted in that case so the planner sees "this round wasn't operator-budgeted."
     # See docs/resource_estimator_implement.md §10.4 / §10.8.
     chosen_vram_budget = trial_vram_budget if plan.is_trial else formal_vram_budget
-    vram_budget_desc = f"{chosen_vram_budget} GB" if chosen_vram_budget is not None else "free×0.8"
+    vram_budget_desc = (
+        f"{chosen_vram_budget} GB"
+        if chosen_vram_budget is not None
+        else "operator ceiling not supplied"
+    )
     print(
         f"\n[Pre-flight 1/2] VRAM check "
         f"(mode={'trial' if plan.is_trial else 'formal'}, "
