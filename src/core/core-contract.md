@@ -278,7 +278,15 @@ compare their legacy storage projection against a supplied in-memory output
 without rewriting them. `capture_record` uses versioned structural comparison
 for new documents, making NaN stable while retaining sign and missingness.
 
-`canonical_json_bytes` keeps sorted keys, compact separators and ASCII escaping.
+`core.canonical_json` owns canonical serialization, hashing and version-dispatched
+replay. `canonical_json_bytes(value, *, ensure_ascii=True)` keeps sorted keys,
+compact separators and ASCII escaping by default; `canonical_sha256` and
+`replay_json_bytes` accept the same keyword-only policy and propagate it to the
+exact bytes they hash/reproduce. Existing positional calls and default bytes
+are unchanged. Data Analysis's public wrappers explicitly select
+`ensure_ascii=False` to preserve their direct UTF-8 convention; they do not
+implement another serializer or version dispatcher. Replay accepts the same
+JSON model/mapping/sequence/scalar domain as the canonical writer.
 Finite canonical values retain their bytes. Non-finite canonical values use the
 same metadata/typed-path owner, with `allow_nan=False` guarding publication.
 Adaptor records declare `encoding_version`; output/parameter digests and emitted
@@ -287,6 +295,15 @@ Only readback calls `replay_json_bytes(..., version=None)`, reproducing historic
 bare tokens and output digests byte for byte. Writers always select the current
 version. Unknown versions and malformed metadata refuse; verification never
 tries several encodings until one matches.
+
+The rendering source identity explicitly includes `core/canonical_json.py`,
+because the Data Analysis wrappers delegate their byte authority to that owner.
+This is a bounded source binding, not a recursive dependency closure:
+`core.record_encoding` remains the pre-existing upstream semantic owner.
+Consolidation preserves canonical bytes and IDs, but changes rendering and
+native planner assembly source identities. Old expected identities and
+profile-composed run locks refuse changed source; archived bytes and bindings
+are never relabelled to force reuse.
 
 Identity impact: new native file digests change because of encoding metadata,
 and new adaptor record digests change because of `encoding_version`. Non-finite

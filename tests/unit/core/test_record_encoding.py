@@ -1,5 +1,6 @@
 """Lossless strict record encoding, including ambiguous strings and old bytes."""
 
+import hashlib
 import json
 import math
 from typing import Any
@@ -7,7 +8,7 @@ from typing import Any
 import pytest
 from pydantic import ConfigDict
 
-from core.canonical_json import canonical_json_bytes, replay_json_bytes
+from core.canonical_json import canonical_json_bytes, canonical_sha256, replay_json_bytes
 from core.record_encoding import (
     ENCODING_VERSION,
     METADATA,
@@ -55,6 +56,20 @@ def test_canonical_new_and_legacy_bytes_are_separate_and_finite_bytes_stay_ident
     assert canonical_json_bytes({"b": 2, "a": "é"}) == b'{"a":"\\u00e9","b":2}'
     old = b'{"values":[-Infinity,"NaN",null]}'
     assert Record.model_validate_json(old).values == (float("-inf"), "NaN", None)
+
+
+def test_explicit_utf8_policy_preserves_ascii_defaults_across_hash_and_replay():
+    """A missing forwarded flag must not silently change a caller's byte convention."""
+    value = {"标签": [None, 1.25, "Infinity"]}
+    ascii_bytes = b'{"\\u6807\\u7b7e":[null,1.25,"Infinity"]}'
+    utf8_bytes = '{"标签":[null,1.25,"Infinity"]}'.encode()
+    assert canonical_json_bytes(value) == ascii_bytes
+    assert canonical_json_bytes(value, ensure_ascii=False) == utf8_bytes
+    assert canonical_sha256(value) == hashlib.sha256(ascii_bytes).hexdigest()
+    assert canonical_sha256(value, ensure_ascii=False) == hashlib.sha256(utf8_bytes).hexdigest()
+    for version in (None, ENCODING_VERSION):
+        assert replay_json_bytes(value, version=version) == ascii_bytes
+        assert replay_json_bytes(value, version=version, ensure_ascii=False) == utf8_bytes
 
 
 @pytest.mark.parametrize(

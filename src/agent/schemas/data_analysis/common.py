@@ -2,19 +2,24 @@
 
 from __future__ import annotations
 
-import hashlib
-import json
 from datetime import UTC, datetime
 from typing import Annotated, Any
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import ConfigDict, Field, StringConstraints
 
+from core import canonical_json
 from core.record_encoding import (
-    ENCODING_VERSION,
+    ENCODING_VERSION as ENCODING_VERSION,
+)
+from core.record_encoding import (
     EncodingVersion,
     RecordModel,
-    canonical_value,
-    model_record_value,
+)
+from core.record_encoding import (
+    canonical_value as canonical_value,
+)
+from core.record_encoding import (
+    model_record_value as model_record_value,
 )
 
 NonEmptyStr = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
@@ -33,19 +38,11 @@ def utc_now() -> str:
 
 def canonical_json_bytes(value: Any) -> bytes:
     """Strict UTF-8 identities; finite bytes retain their historical spelling."""
-    if isinstance(value, BaseModel):
-        value = model_record_value(value)
-    return json.dumps(
-        canonical_value(value),
-        sort_keys=True,
-        separators=(",", ":"),
-        ensure_ascii=False,
-        allow_nan=False,
-    ).encode("utf-8")
+    return canonical_json.canonical_json_bytes(value, ensure_ascii=False)
 
 
 def canonical_sha256(value: Any) -> str:
-    return hashlib.sha256(canonical_json_bytes(value)).hexdigest()
+    return canonical_json.canonical_sha256(value, ensure_ascii=False)
 
 
 def replay_json_bytes(value: Any, *, version: EncodingVersion | None) -> bytes:
@@ -54,14 +51,7 @@ def replay_json_bytes(value: Any, *, version: EncodingVersion | None) -> bytes:
     The caller must verify the archive's trusted byte/digest anchor. A legacy
     null is irrecoverable and must never be interpreted as a non-finite float.
     """
-    if version == ENCODING_VERSION:
-        return canonical_json_bytes(value)
-    if version is not None:
-        raise ValueError("unsupported record encoding")
-    raw = value.model_dump(mode="json") if isinstance(value, BaseModel) else value
-    return json.dumps(raw, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode(
-        "utf-8"
-    )
+    return canonical_json.replay_json_bytes(value, version=version, ensure_ascii=False)
 
 
 class CertifiedArtifactRef(FrozenModel):
