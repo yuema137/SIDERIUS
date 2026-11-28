@@ -42,7 +42,6 @@ from .settings_models import SettingsContext
 from .settings_routes import settings_router
 from .settings_service import ConsoleSettings
 from .setup_routes import setups_router
-from .setups import SetupStore
 from .task_summary import TaskSummaries
 from .task_summary_routes import task_summary_router
 
@@ -102,9 +101,8 @@ def create_app(config: ConsoleConfig, settings: SettingsContext | None = None) -
     """``settings`` is the startup snapshot's context (``load_console(...).settings``);
     absent, the Settings page is read-only."""
     workspace = None if settings is None else settings.workspace_root
-    service = CandidateConsole(
-        config,
-        SetupStore.load(config, workspace, None if settings is None else settings.setups_policy),
+    service = CandidateConsole._for_app(
+        config, workspace, None if settings is None else settings.setups_policy
     )
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     app.state.console = service

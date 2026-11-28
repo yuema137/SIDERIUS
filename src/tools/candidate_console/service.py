@@ -51,7 +51,7 @@ from tools.candidate_worker.loop_stop import JudgeBoundaryVerdict
 from tools.candidate_worker.models import CandidateRunReceipt
 from tools.setup_review.summary_errors import error_category
 
-from .config import host_scheduling, validate_config
+from .config import _ConsoleConstruction, _validated_construction, host_scheduling
 from .files import credentials
 from .graph_results import read_graph_results
 from .models import (
@@ -85,6 +85,7 @@ from .outcomes import outcome_evidence
 from .readiness import credential_readiness
 from .recorded_examples import read_recorded_example
 from .seed_labels import CHAIN_CONTRADICTED, readback_label
+from .settings_models import ExperimentSetupsPolicy
 from .setups import SetupRegistry, SetupStore
 
 
@@ -253,11 +254,31 @@ def preparation_error(snapshot: OperationSnapshot) -> str | None:
 class CandidateConsole:
     def __init__(self, config: ConsoleConfig, setup_store: SetupStore | None = None):
         """``setup_store``: the workspace registry (``create_app``); absent, legacy only."""
+        construction = _validated_construction(config)
+        if setup_store is not None:
+            construction = _ConsoleConstruction(construction.config, setup_store)
+        self._initialize(construction)
+
+    @classmethod
+    def _for_app(
+        cls,
+        config: ConsoleConfig,
+        workspace: Path | None,
+        setup_policy: ExperimentSetupsPolicy | None,
+    ) -> "CandidateConsole":
+        construction = _validated_construction(
+            config, setup_workspace=workspace, setup_policy=setup_policy
+        )
+        service = cls.__new__(cls)
+        service._initialize(construction)
+        return service
+
+    def _initialize(self, construction: _ConsoleConstruction) -> None:
         self._outcome_cache: OrderedDict[tuple[UUID, str], OutcomeEvidence | None] = OrderedDict()
         self._outcome_cache_lock = Lock()
-        self.config = validate_config(config)
+        self.config = construction.config
         self.host = host_scheduling(self.config)
-        self.setup_store = SetupStore() if setup_store is None else setup_store
+        self.setup_store = construction.setup_store
 
     @property
     def setups(self) -> SetupRegistry:
