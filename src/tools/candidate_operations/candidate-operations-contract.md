@@ -1444,6 +1444,11 @@ re-verifies the root's captured input files and source snapshot (the same identi
 check the continuation child repeats), so an edited input refuses with `loop_resume`
 without consuming the reservation.
 
+The input verifier's sandbox-child module
+is imported only at this admission step, after review/root checks; importing the
+operations package alone does not import that child entrypoint. Verification and
+its existing error mapping remain unchanged.
+
 The single-successor reservation is the predecessor segment's immutable write-once
 `successor.json`, published after the continuation's own `continuation.json`. A
 competing ID cannot obtain a second successor. A crash after the continuation operation
