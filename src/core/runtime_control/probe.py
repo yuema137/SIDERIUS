@@ -96,7 +96,7 @@ class ContentionSnapshot(BaseModel):
     compute_process_memory_gb: dict[str, float] = Field(
         default_factory=dict,
         description=(
-            "pid (as a string key, for JSON) -> GB that process holds on the "
+            "pid (as a string key, for JSON) -> GiB that process holds on the "
             "device. Empty on producers that predate byte-level attribution, "
             "which the classifier treats as UNATTRIBUTABLE rather than as "
             "candidate-owned. A NaN value means the driver reported the "

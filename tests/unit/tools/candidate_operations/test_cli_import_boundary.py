@@ -93,3 +93,27 @@ import tools.candidate_operations.host_queue
         timeout=CHILD_PROCESS_BOUND_SECONDS,
     )
     assert result.returncode == 0, result.stderr
+
+
+def test_operations_import_does_not_load_sandbox_child_entrypoint():
+    """Resume verification may import its owner when admitting work, not on cold import."""
+    probe = """
+import importlib.abc
+import sys
+class NoSandboxChild(importlib.abc.MetaPathFinder):
+    def find_spec(self, fullname, path=None, target=None):
+        if fullname == 'tools.candidate_worker.child':
+            raise AssertionError('cold operations import loaded sandbox child entrypoint')
+sys.meta_path.insert(0, NoSandboxChild())
+import tools.candidate_operations
+import tools.candidate_operations.loop_resume
+assert 'tools.candidate_worker.child' not in sys.modules
+"""
+    result = subprocess.run(
+        [sys.executable, "-c", probe],
+        cwd=Path(__file__).resolve().parents[4],
+        capture_output=True,
+        text=True,
+        timeout=CHILD_PROCESS_BOUND_SECONDS,
+    )
+    assert result.returncode == 0, result.stderr

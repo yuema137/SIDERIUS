@@ -1106,23 +1106,22 @@ class HyperparamTuningAgent:
 
         # Per-mode VRAM-budget gate (Phase K). Mirrors the time-gate shape: each
         # mode has its own optional ceiling, per-round pick happens inside the
-        # loop based on plan.is_trial. When the mode's budget is None, the VRAM
-        # skill falls back to the defensive free×0.8 behaviour (no operator
-        # ceiling) — the skill still runs, but the vram_*_gb memory fields are
-        # omitted so the planner sees "this round wasn't operator-budgeted."
+        # loop based on plan.is_trial. None supplies no operator ceiling; normal
+        # preflight hardware-cap policy still applies. The vram_*_gb memory fields
+        # are omitted so the planner sees "this round wasn't operator-budgeted."
         # See docs/resource_estimator_implement.md §10.4 / §10.8.
         trial_vram_budget = agent_input.trial_vram_budget_gb
         formal_vram_budget = agent_input.formal_vram_budget_gb
         if trial_vram_budget is None:
             print(
-                "[vram-gate disabled / trial] trial_vram_budget_gb is None "
-                "— evaluate_vram_skill uses free×0.8 defensive limit for "
+                "[vram-gate / trial] no operator ceiling supplied "
+                "— evaluate_vram_skill applies normal preflight hardware-cap policy for "
                 "trial-mode rounds."
             )
         if formal_vram_budget is None:
             print(
-                "[vram-gate disabled / formal] formal_vram_budget_gb is None "
-                "— evaluate_vram_skill uses free×0.8 defensive limit for "
+                "[vram-gate / formal] no operator ceiling supplied "
+                "— evaluate_vram_skill applies normal preflight hardware-cap policy for "
                 "formal-mode rounds."
             )
 

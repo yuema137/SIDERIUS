@@ -110,6 +110,7 @@ def estimation_assembly_digest() -> str:
             "agent/schemas/hyperparam_tuning.py",
             "agent/schemas/plan_recovery.py",
             "workflows/model_exploration.py",
+            "workflows/research_history.py",
             "workflows/training_startup.py",
             "workflows/construction_admission.py",
             "workflows/tuner_preparation.py",

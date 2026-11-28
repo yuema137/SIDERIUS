@@ -10,7 +10,6 @@ from uuid import UUID
 
 from core.control_json import encode_control
 from core.durable_io import publish_bytes_write_once
-from tools.candidate_worker.child import verify_inputs
 from tools.candidate_worker.loop_models import LoopContinuation, LoopPause
 from tools.candidate_worker.loop_resume import (
     launch_continuation,
@@ -324,6 +323,8 @@ def admit(
         load_record(config, submission.request.predecessor_operation_id)
     )
     assert root.submission.kind == "candidate"
+    from tools.candidate_worker.child import verify_inputs
+
     try:
         # The same file-identity check the continuation child repeats; refusing here
         # keeps an edited input from consuming the single successor reservation.

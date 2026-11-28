@@ -1765,7 +1765,7 @@ def build_attempt_record(
     # Phase K — surface pre-flight VRAM-estimator context to the
     # planner the same way Phase J surfaces time context. Only
     # added when the gate ran with a budget (chosen_vram_budget
-    # was set); omitted when the gate fell back to free×0.8.
+    # was set); omitted when running without an operator ceiling.
     # Mode is inferred from `time_mode` above when present.
     # See docs/resource_estimator_implement.md §10.4.
     final_record["memory"].update(preflight_memory_fields(resource_check))

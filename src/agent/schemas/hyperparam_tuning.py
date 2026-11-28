@@ -304,7 +304,8 @@ class ExperimentMemory(BaseModel):
 
     # Phase K — pre-flight VRAM-budget context surfaced to the planner via the
     # next round's experiment_history. Populated only when the VRAM gate ran
-    # with a budget set; absent on records where the gate was disabled. Mirrors
+    # with an operator budget set; absent when no operator ceiling was supplied.
+    # This absence does not mean VRAM preflight was disabled. Mirrors
     # the time fields above so the planner sees both resource estimates side by
     # side. Mode is inferred from `time_mode` (the two gates run in the same
     # round) — no separate vram_mode is stored.
@@ -2541,9 +2542,8 @@ class HyperparamTuningInput(BaseModel):
     # --- VRAM-budget gate (evaluate_vram_skill, Phase K) ---
     # Mirrors the trial/formal split of the time gate. The tuner picks the
     # right one per round via plan.is_trial. Each is independently optional:
-    # setting only the trial budget gates trial rounds and skips formal rounds,
-    # and vice versa. The budget here acts as an operator-defined ceiling; the
-    # skill compares vram_estimate against min(defensive_floor, budget).
+    # setting one supplies an operator ceiling only for that mode. Without
+    # an operator ceiling the skill still applies normal hardware-cap policy.
     # See docs/resource_estimator_implement.md §10.4 / §10.5.
     gpu_execution_policy: GpuExecutionPolicy | None = Field(
         default=None, exclude_if=lambda value: value is None
@@ -2589,8 +2589,8 @@ class HyperparamTuningInput(BaseModel):
         description=(
             "VRAM budget in GiB against which evaluate_vram_skill gates rounds "
             "where the planner picks trial mode (plan.is_trial=True). "
-            "None = trial VRAM gate disabled; the tuner prints a one-time "
-            "warning at startup and skips the VRAM check for trial rounds. "
+            "None supplies no operator ceiling; VRAM preflight still applies "
+            "normal hardware-cap policy for trial rounds. "
             "Operator-defined ceiling — set conservatively so the gate rejects "
             "models that exceed it even when raw free-VRAM is plentiful."
         ),
@@ -2600,8 +2600,8 @@ class HyperparamTuningInput(BaseModel):
         description=(
             "VRAM budget in GiB against which evaluate_vram_skill gates rounds "
             "where the planner picks formal mode (plan.is_trial=False). "
-            "None = formal VRAM gate disabled; the tuner prints a one-time "
-            "warning at startup and skips the VRAM check for formal rounds. "
+            "None supplies no operator ceiling; VRAM preflight still applies "
+            "normal hardware-cap policy for formal rounds. "
             "Sized independently from the trial budget because formal rounds "
             "may use larger batch sizes or a larger training scope "
             "(formal_portion, default 0.1) than trial rounds."
@@ -3506,7 +3506,10 @@ class GateExhaustionInfo(BaseModel):
     )
     vram_budget_gb: float | None = Field(
         default=None,
-        description="Active mode's VRAM ceiling. None when the VRAM gate was disabled.",
+        description=(
+            "Active mode's operator VRAM ceiling. None when no operator ceiling "
+            "was supplied; normal preflight hardware-cap policy still applies."
+        ),
     )
     time_budget_minutes: float | None = Field(
         default=None,

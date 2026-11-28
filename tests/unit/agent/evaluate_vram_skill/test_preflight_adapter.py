@@ -212,6 +212,37 @@ class TestEffectiveCap:
         assert spec.effective_cap_gb() == 25.0
         assert spec.effective_limit_source() == "hardware_snapshot_defensive_cap"
 
+    def test_worker_labels_the_selected_budget(self, tmp_path, monkeypatch, capsys):
+        """Worker JSON ingress logs its selected input, not a resolved cap.
+
+        The wrapper is captured here; this is transport/log evidence, not a
+        hardware measurement or a test of the wrapper's admission arithmetic.
+        """
+        from agent.skills.evaluate_vram_skill import preflight_worker_main
+
+        usable_bytes = int(32 * 1024**3 * 0.8)
+        hardware = _snapshot(usable_cap_bytes=usable_bytes, usable_cap_gb=usable_bytes / 1024**3)
+        result_path = tmp_path / "result.json"
+        spec = _spec(vram_budget_gb=40.0, hardware=hardware, result_path=str(result_path))
+        spec_path = tmp_path / "spec.json"
+        spec_path.write_text(spec.model_dump_json())
+        seen = {}
+
+        def capture(_sandbox, **kwargs):
+            seen.update(kwargs)
+            return {"status": "success", "feasible": True}
+
+        monkeypatch.setattr("agent.skills.evaluate_vram_skill.wrapper.run_skill", capture)
+        assert preflight_worker_main.main([str(spec_path)]) == 0
+        assert seen["vram_budget_gb"] == 40.0
+        assert seen["hardware_context"].usable_cap_gb == hardware.usable_cap_gb
+        assert spec.effective_cap_gb() == hardware.usable_cap_gb
+        assert json.loads(result_path.read_text())["outcome"] == "COMPLETED_MEASUREMENT"
+        output = capsys.readouterr().out
+        assert "[worker] selected VRAM budget 40.0 GiB" in output
+        assert "(source: operator_vram_budget)" in output
+        assert "effective VRAM limit" not in output
+
     def test_no_budget_and_no_snapshot_is_unbounded(self):
         spec = _spec()
         assert spec.effective_cap_gb() is None

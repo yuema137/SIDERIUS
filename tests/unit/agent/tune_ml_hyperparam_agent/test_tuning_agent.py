@@ -1671,7 +1671,9 @@ class TestVramBudgetGate:
         assert len(vram_calls) == 2
         # First round runs as trial → trial vram budget.
         assert vram_calls[0]["vram_budget_gb"] == 6.0
-        assert "(mode=trial, budget=6.0 GiB)" in capsys.readouterr().out
+        output = capsys.readouterr().out
+        assert "(mode=trial, budget=6.0 GiB)" in output
+        assert "[vram-gate /" not in output
 
     def test_formal_mode_round_picks_formal_vram_budget(self, tmp_path, capsys):
         """plan.is_trial=False (default) → evaluate_vram_skill receives the
@@ -1690,7 +1692,9 @@ class TestVramBudgetGate:
         vram_calls = [p for s, p in skill_calls if s == "evaluate_vram_skill"]
         assert len(vram_calls) == 1
         assert vram_calls[0]["vram_budget_gb"] == 24.0
-        assert "(mode=formal, budget=24.0 GiB)" in capsys.readouterr().out
+        output = capsys.readouterr().out
+        assert "(mode=formal, budget=24.0 GiB)" in output
+        assert "[vram-gate /" not in output
 
     def test_none_budget_passes_none_to_skill(self, tmp_path, capsys):
         """No operator ceiling still runs the skill with None, not a free-memory policy."""
@@ -1702,7 +1706,14 @@ class TestVramBudgetGate:
         vram_calls = [p for s, p in skill_calls if s == "evaluate_vram_skill"]
         assert len(vram_calls) == 1
         assert vram_calls[0]["vram_budget_gb"] is None
-        assert "budget=operator ceiling not supplied" in capsys.readouterr().out
+        output = capsys.readouterr().out
+        assert "budget=operator ceiling not supplied" in output
+        for mode in ("trial", "formal"):
+            assert f"[vram-gate / {mode}] no operator ceiling supplied" in output
+            assert f"normal preflight hardware-cap policy for {mode}-mode rounds" in output
+            assert f"[time-gate disabled / {mode}]" in output
+        assert "[vram-gate disabled" not in output
+        assert "free×0.8" not in output
 
     # --- joint short-circuit ------------------------------------------------
 

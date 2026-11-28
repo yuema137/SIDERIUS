@@ -1,7 +1,8 @@
-"""Native completed-body history policy shared by fixed and authored research runs.
+"""Native history retention and completed-body policy shared by research runs.
 
-No file reads, promotion, scheduling or provider calls. Call only after successful
-native body admission; infrastructure-abort/early-branch ownership stays at callers.
+No file reads, promotion, scheduling or provider calls. Callers keep their existing
+retention phases; completed feedback advances only after successful body admission.
+Infrastructure-abort and early-branch ownership stays at callers.
 """
 
 from agent.schemas.health_feedback import FormalValidityFeedback
@@ -110,6 +111,16 @@ def recent_formal_feedback(
     return entries[-3:]
 
 
+def retain_collapse_history(state: ChainState, interpretation: InterpretationOutput) -> None:
+    """Replace the carried map with the interpreter's merged history, without merging again."""
+    state.current_collapse_fingerprint_history = dict(interpretation.collapse_fingerprint_history)
+
+
+def retain_iteration_result(state: ChainState, tune_output: HyperparamTuningOutput) -> None:
+    """Retain a returned tuning result at the caller's phase, including fixed-run aborts."""
+    state.iteration_results.append(tune_output)
+
+
 def advance_completed_history(
     state: ChainState,
     interpretation: InterpretationOutput,
@@ -122,7 +133,7 @@ def advance_completed_history(
 ) -> tuple[MetricOrder | None, set[str]]:
     """Apply the existing native completed-body fold without changing its policies.
 
-    iteration_results is retained by the caller before infrastructure-abort handling;
+    The caller uses retain_iteration_result before infrastructure-abort handling;
     the bounded feedback window advances only here for a completed body.
     """
     state.recent_tune_outputs.append(tune_output)

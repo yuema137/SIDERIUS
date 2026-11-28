@@ -388,23 +388,23 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     # evaluate_vram_skill gate (Phase K two-budget split). Each default is
-    # None which keeps that mode's budget disabled — skill falls back to the
-    # defensive free×0.8 limit. Matches the chain-runner CLI defaults.
+    # None: no operator ceiling; normal preflight hardware-cap policy applies.
+    # Matches the chain-runner CLI defaults.
     parser.add_argument(
         "--trial_vram_budget_gb",
         type=float,
         default=None,
-        help="Per-mode VRAM ceiling (GB) for the evaluate_vram_skill "
+        help="Per-mode VRAM ceiling (GiB) for the evaluate_vram_skill "
         "gate on rounds where plan.is_trial=True; finite and positive. None → "
-        "skill uses free×0.8 defensive limit.",
+        "no operator ceiling; normal preflight hardware-cap policy applies.",
     )
     parser.add_argument(
         "--formal_vram_budget_gb",
         type=float,
         default=None,
-        help="Per-mode VRAM ceiling (GB) for the evaluate_vram_skill "
+        help="Per-mode VRAM ceiling (GiB) for the evaluate_vram_skill "
         "gate on rounds where plan.is_trial=False; finite and positive. None → "
-        "skill uses free×0.8 defensive limit. Sized "
+        "no operator ceiling; normal preflight hardware-cap policy applies. Sized "
         "independently from the trial budget because formal "
         "rounds often use larger batch_size / segmentation_size.",
     )

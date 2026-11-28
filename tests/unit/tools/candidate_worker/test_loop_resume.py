@@ -434,6 +434,7 @@ def test_paused_continuation_resumes_again_across_two_hops(
             resume(root_id, first_id)
     finally:
         source.write_bytes(original)
+    assert not (Path(config.state_root) / "operations" / str(first_id)).exists()
     assert not (root / "successor.json").exists()
 
     first = resume(root_id, first_id)
