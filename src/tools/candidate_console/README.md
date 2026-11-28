@@ -554,54 +554,33 @@ the workspace folders.
 
 ## Edit existing circuit connections
 
-In Workflow builder, select a node to open its inspector. To change a connection,
-select an output socket (right side of a card), then a highlighted input. Sockets are
-labelled with the kind of data they carry, for example *Model plan*; hover one to see
-what it connects with. Press Escape
-or right-click to cancel. The inspector offers the same binding choices, including
-external inputs such as storage. Only existing inputs can be rewired here.
+Open your configured workflow project in **Workflow builder**. Changes stay in a
+local draft until you save a version; they do not change an existing captured run.
 
-A large workflow opens zoomed out (never below 75%, so text stays readable; scroll the
-canvas for the rest). The controls at the bottom right of the canvas (zoom, **Actual
-size**, **Fit to view**) change only the view. If the whole graph cannot fit at 75%,
-**Fit to view** brings the selected module into view, or the first module if none is
-selected. The note below the canvas explains the limit; scroll inside the canvas
-to reach the remaining modules. Optional inputs that no wire feeds are
-folded into a "+N optional" row on each card; expand it to connect one. Cards without
-saved positions adjust their spacing when you expand details or return to the
-Workflow tab. This changes only the view. Saved positions stay where you put them;
-if those cards overlap, **Tidy up** arranges them (one edit you can undo).
+1. Select an output socket on a node, then a highlighted input to connect them.
+   Socket labels name the data they carry, such as *Model plan*. Select a node to
+   see the same connection choices in its inspector, including external inputs.
+   Press Escape or right-click to cancel a connection gesture.
+2. To add a node, click or drag it from **Modules**, or use **+** beside an
+   unconnected output. Drag node headings to arrange the canvas. Undo, Redo and
+   **Revert to saved** cover these draft edits.
+3. Connect every required input. Missing inputs appear in red, and **N problems**
+   above the canvas lists them. **Save** stays disabled with a reason until the
+   required connections are complete. If an input such as storage has no source,
+   select the node and open **Create external input…** under that input. An
+   ordinary workflow asks for a project-relative JSON file path, such as
+   `inputs/build_store.json`. A reusable workflow accepts only managed inputs,
+   supplied when the run is prepared, so it has no file path to enter. Choose
+   **Create and connect** to add the input to the draft.
+4. For a task-bound workflow, select its matching task version and acknowledge
+   the findings. Press **Save** to check the workflow. If the check succeeds, name
+   the version and press **Save version** in the row that opens to write the
+   checked source. Saving source does not launch work. Prepare a new run on the
+   Run page to check its supported execution profile.
 
-**Check the workflow** (bottom right) sends a small dot along every connection in the
-order the modules run, then along the research loop's dashed feedback wire (when there is a loop). If
-something is missing, the dot stops there: that socket glows soft red and one sentence
-under the card says what is not connected. With reduced motion turned on in your
-system settings, the glow appears without the moving dot.
-
-Drag a node heading to move it, or focus the heading and use Alt + arrow keys.
-These edits stay local until you press **Save** (it checks the workflow) and then
-**Save version** in the row that opens. **Tidy up** (bottom-right of the canvas) lines
-the cards up left to right in pipeline order (modules with no wire go in the next
-column); it is one edit you can undo. Click a card and press Delete to delete it; Undo
-brings it back. Keyboard users can press Tab once on the Workflow page and choose
-**Skip to canvas**.
-For a bound workflow, choose its matching configured task version and acknowledge
-the findings. Prepare a new run on the Run page to check its supported execution profile.
-
-To add nodes, click or drag entries from **Modules**, or hover a card and
-press the **+** beside an output that is not connected yet: pick a module and it is
-added to the right, already connected. You can add several nodes, move any card and
-wire them in any order. A node with a missing required input shows it in red, the
-**N problems** chip in the bar above lists every missing input (click a row to jump to
-it), and **Save** stays disabled with the reason beside it until all are connected.
-
-When a required input such as `storage` has nothing to connect, select the node.
-Under that input, Selection explains what the input is. Open **Create external
-input…**, keep or change the suggested id, and type the project-relative path of
-the JSON file that will hold the value, for example `inputs/build_store.json`.
-In a reusable workflow there is no path to type: the run supplies the input when it
-is prepared (reusable preparation accepts only such managed inputs). Then click
-**Create and connect**. Undo, Redo and Revert to saved cover all of these edits.
+For version history and the exact review/save boundaries, see the
+[Editor page contract](editor-contract.md). Canvas navigation and keyboard controls
+are detailed in the [shared Workflow layout](console-contract.md#workflow-page-bar-save-step-and-canvas-controls).
 
 ## Choose a task
 
