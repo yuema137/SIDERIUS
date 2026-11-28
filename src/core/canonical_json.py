@@ -1,4 +1,4 @@
-"""Canonical sorted-key, compact, ASCII JSON and SHA-256 for framework values.
+"""Canonical sorted-key compact JSON and SHA-256; ASCII escaping by default.
 
 Finite values retain their historical bytes. Non-finite values use the strict,
 versioned typed-path encoding owned by core.record_encoding. Only replay of
@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-from typing import Any
 
 from pydantic import BaseModel
 
@@ -21,25 +20,31 @@ from core.record_encoding import (
 )
 
 
-def canonical_json_bytes(value: object) -> bytes:
+def canonical_json_bytes(value: object, *, ensure_ascii: bool = True) -> bytes:
     if isinstance(value, BaseModel):
         value = model_record_value(value)
     return json.dumps(
-        canonical_value(value), sort_keys=True, separators=(",", ":"), allow_nan=False
+        canonical_value(value),
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=ensure_ascii,
+        allow_nan=False,
     ).encode()
 
 
-def canonical_sha256(value: object) -> str:
-    return hashlib.sha256(canonical_json_bytes(value)).hexdigest()
+def canonical_sha256(value: object, *, ensure_ascii: bool = True) -> str:
+    return hashlib.sha256(canonical_json_bytes(value, ensure_ascii=ensure_ascii)).hexdigest()
 
 
 def replay_json_bytes(
-    value: BaseModel | dict[str, Any], *, version: EncodingVersion | None
+    value: object, *, version: EncodingVersion | None, ensure_ascii: bool = True
 ) -> bytes:
     """Recompute recorded bytes, using legacy tokens only for unversioned evidence."""
     if version == ENCODING_VERSION:
-        return canonical_json_bytes(value)
+        return canonical_json_bytes(value, ensure_ascii=ensure_ascii)
     if version is not None:
         raise ValueError("unsupported record encoding")
     raw = value.model_dump(mode="json") if isinstance(value, BaseModel) else value
-    return json.dumps(raw, sort_keys=True, separators=(",", ":")).encode()
+    return json.dumps(
+        raw, sort_keys=True, separators=(",", ":"), ensure_ascii=ensure_ascii
+    ).encode()

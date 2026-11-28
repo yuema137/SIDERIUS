@@ -3,6 +3,7 @@
 import hashlib
 import json
 import math
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -66,6 +67,57 @@ def test_fixed_legacy_utf8_and_nonfinite_archive_bytes() -> None:
     assert canonical_json_bytes(archived) == legacy_model
     assert canonical_json_bytes(_Payload(values={"score": float("inf")})) != legacy_model
     assert replay_json_bytes(value, version=ENCODING_VERSION) == canonical_json_bytes(value)
+
+
+def test_utf8_wrappers_execute_the_shared_canonical_and_replay_owner() -> None:
+    """Old duplicated implementations preserve bytes but fail this owner witness.
+
+    Observe actual core function calls, independent of module/alias import style;
+    restore any pre-existing profiler before returning.
+    """
+    from core import canonical_json as owner
+
+    functions = (owner.canonical_json_bytes, owner.canonical_sha256, owner.replay_json_bytes)
+    owners = {function.__code__: function.__name__ for function in functions}
+    observed = []
+
+    def observe(frame, event, arg):
+        if event == "call" and frame.f_code in owners:
+            observed.append((owners[frame.f_code], frame.f_locals["ensure_ascii"]))
+
+    previous = sys.getprofile()
+    sys.setprofile(observe)
+    try:
+        value = _Payload(values={"标签": [None, 1.25, "Infinity"]})
+        expected = '{"values":{"标签":[null,1.25,"Infinity"]}}'.encode()
+        assert canonical_json_bytes(value) == expected
+        assert canonical_sha256(value) == hashlib.sha256(expected).hexdigest()
+        for version in (None, ENCODING_VERSION):
+            assert replay_json_bytes(value, version=version) == expected
+    finally:
+        sys.setprofile(previous)
+    assert {name for name, _ in observed} == {function.__name__ for function in functions}
+    assert all(ensure_ascii is False for _, ensure_ascii in observed)
+
+
+@pytest.mark.parametrize(
+    "value,legacy",
+    [(["标签", float("inf")], '["标签",Infinity]'), ("标签", '"标签"'), (None, "null")],
+)
+def test_replay_preserves_public_sequence_and_scalar_domain(value: Any, legacy: str) -> None:
+    """Delegation must retain common's Any API, including legacy non-object bytes."""
+    assert replay_json_bytes(value, version=None) == legacy.encode()
+    assert replay_json_bytes(value, version=ENCODING_VERSION) == canonical_json_bytes(value)
+
+
+def test_unknown_replay_version_refuses_before_serializing_the_value() -> None:
+    """Unknown metadata cannot select a fallback, even for an unserializable value."""
+    from core import canonical_json as owner
+
+    unsupported: Any = "future"
+    for replay in (replay_json_bytes, owner.replay_json_bytes):
+        with pytest.raises(ValueError, match=r"^unsupported record encoding$"):
+            replay(object(), version=unsupported)
 
 
 @pytest.mark.parametrize("number", [float("inf"), float("-inf"), float("nan"), 0.125])

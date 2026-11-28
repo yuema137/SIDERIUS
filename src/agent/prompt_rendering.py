@@ -120,6 +120,8 @@ def rendering_assembly_digest() -> str:
     # Native reflect consumes both the SYSTEM constant and plain USER callback
     # from prompts.py; neither needs to become a profile override boundary.
     paths += [root / "llm_bridge.py", root / "prompts.py"]
+    # Data Analysis's UTF-8 identity wrappers delegate to this shared mechanism.
+    paths += [root.parent / "core" / "canonical_json.py"]
     # Generated config manuals include these typed training declarations.
     paths += [
         root.parent / "ml_models" / "models_format_sandbox.py",

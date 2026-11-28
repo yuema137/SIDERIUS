@@ -1,9 +1,15 @@
 # Data Analysis UTF-8 canonical identities
 
-`common.canonical_json_bytes` owns sorted-key, compact, `ensure_ascii=False`
-UTF-8 bytes for Data Analysis, generated skills and the judge/rubric consumers.
-`canonical_sha256` hashes exactly those bytes. This differs intentionally from
-`core.canonical_json`'s ASCII escaping; consumers must not interchange them.
+`common.canonical_json_bytes` owns the sorted-key, compact, `ensure_ascii=False`
+UTF-8 convention for Data Analysis, generated skills and the judge/rubric
+consumers. Its original `value: Any -> bytes` API delegates to
+`core.canonical_json.canonical_json_bytes(..., ensure_ascii=False)`.
+`common.canonical_sha256(value: Any) -> str` and
+`common.replay_json_bytes(value: Any, *, version: EncodingVersion | None) -> bytes`
+likewise retain
+their public signatures and explicitly select that policy in the shared core
+mechanism. Core defaults to ASCII escaping; consumers must not interchange
+the two conventions. SHA hashes exactly its selected convention's bytes.
 
 ## Numeric encoding and readers
 
@@ -40,6 +46,12 @@ are refused. An encoding version is not authentication: callers must bind the
 actual archive bytes to their trusted digest before relying on reconstruction.
 Never try both encodings merely to make an untrusted digest match.
 
+Delegation preserves current/legacy bytes, version errors and the public
+model/mapping/sequence/scalar domain. It neither repairs historical nulls nor
+adds a legacy-writing default. Numeric projection and codec version remain
+owned by `core.record_encoding`, including the historical helper exports from
+`common`.
+
 Valid legacy finite/null model records remain readable and byte-stable. A
 legacy null has no recoverable non-finite meaning. In particular, exact-input
 Data Analysis resume refuses a current non-finite input when the stored input
@@ -62,6 +74,17 @@ The regression owner is
 float/string/null round trips, fixed legacy UTF-8 bytes and digest, production
 store/reader round trips, scientific-input and generated/discovery identities.
 Existing judge prompt goldens and replay tests protect finite identities.
+
+The shared serialization mechanism is explicitly source-bound by the rendering
+identity as `core/canonical_json.py`; hashing only the UTF-8 wrapper would leave
+its delegated authority unbound. This does not claim a recursive core closure:
+the existing upstream `core.record_encoding` dependency remains a distinct
+owner. Canonical bytes and artifact identities remain stable through this
+consolidation, while rendering/native planner assembly source identities move.
+Old explicit rendering qualifications, planner pins and profile-composed locks refuse
+changed source. Keep the original source/environment for historical bindings,
+or qualify and bind the new source explicitly in a fresh workspace. Do not
+rewrite archived identities, bytes or locks to accept the refactor.
 
 Historical experiment reproduction must pin the exact archived framework revision
 in siderius-exp's `pyproject.toml` SIDERIUS Git dependency and regenerate/retain
