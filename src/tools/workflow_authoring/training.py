@@ -45,6 +45,14 @@ POLICY_CHOICES: tuple[tuple[str, str, str, tuple[tuple[str, str], ...]], ...] = 
 )
 
 
+def policy_choice_label(name: str, value: str | None) -> str | None:
+    """Present a declared policy value without supplying a default or validating it."""
+    for field, _label, _explanation, options in POLICY_CHOICES:
+        if field == name:
+            return next((label for native, label in options if native == value), None)
+    return None
+
+
 class TrainingChoiceOption(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     value: str

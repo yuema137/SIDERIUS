@@ -575,10 +575,20 @@ def test_review_repeats_the_device_warnings_for_the_reviewed_request(captured, m
 
 
 @pytest.mark.parametrize("rounds", [None, 3])
-@pytest.mark.parametrize("mode", ["observe_only", "blocking"])
+@pytest.mark.parametrize(
+    "mode,label", [("observe_only", "Record only"), ("blocking", "Block on failure"), (None, None)]
+)
 @pytest.mark.parametrize("interpretation", [False, True])
 def test_review_projects_prepared_training_and_task_locks(
-    reusable, direct_child, console_config, monkeypatch, tmp_path, mode, interpretation, rounds
+    reusable,
+    direct_child,
+    console_config,
+    monkeypatch,
+    tmp_path,
+    mode,
+    label,
+    interpretation,
+    rounds,
 ):
     """Review lost native budgets, Health and task locks; changing the editor must
     not replace the already prepared facts. The facts assertions fail without the fix.
@@ -639,6 +649,9 @@ def test_review_projects_prepared_training_and_task_locks(
     assert review.proposal_advice == "Prefer a small interpretable baseline"
     assert review.facts.training is not None
     assert review.facts.training.healthgate_mode == mode
+    assert review.facts.training.healthgate_mode_label == label
+    if mode is None:
+        assert "healthgate_mode_label" not in review.facts.training.model_dump(mode="json")
     assert review.facts.training.max_rounds == (10 if rounds is None else rounds)
     assert review.facts.training.trial_time_budget_minutes == 7
     assert review.facts.training.formal_time_budget_minutes == 19
@@ -652,6 +665,25 @@ def test_review_projects_prepared_training_and_task_locks(
     assert review.facts.training.workflow_parameter_rules.model_dump()["rules"][
         "train_config.lr_schedule"
     ] == {"exact": None}
+    if mode == "observe_only" and rounds is None and not interpretation:
+        from tools.workflow_authoring import training
+
+        files = {
+            path: path.read_bytes() for path in Path(receipt.envelope).rglob("*") if path.is_file()
+        }
+        monkeypatch.setattr(
+            training,
+            "POLICY_CHOICES",
+            (("healthgate_mode", "Health", "presentation", ((mode, "Changed owner label"),)),),
+        )
+        repeated = adapter.review(project.project_id, review.selection)
+        assert repeated.facts.training is not None
+        assert repeated.facts.training.healthgate_mode_label == "Changed owner label"
+        assert repeated.facts.training.healthgate_mode == mode
+        assert repeated.request_digest == review.request_digest
+        assert repeated.selection == review.selection
+        assert repeated.source_sha256 == review.source_sha256
+        assert {path: path.read_bytes() for path in files} == files
 
 
 @pytest.mark.parametrize(
@@ -763,3 +795,99 @@ def test_capture_review_compares_repeated_fact_sources(captured, tmp_path, contr
             capture_facts(request)
         assert refused.value.detail.code == "reusable_preparation"
         assert refused.value.detail.message == f"conflicting captured review {field} bindings"
+
+
+def test_captured_policy_label_is_display_only(captured, monkeypatch):
+    """Changing presentation must not repin the capture or retained launch request."""
+    from tools.candidate_console.capture_facts import TrainingReview
+    from tools.workflow_authoring import training
+
+    adapter, project, choice, envelope = captured
+    selected = adapter.select(project.project_id, choice)
+    before = {p: p.read_bytes() for p in envelope.rglob("*") if p.is_file()}
+    original = adapter.review(project.project_id, selected)
+    monkeypatch.setattr(
+        training,
+        "POLICY_CHOICES",
+        (
+            (
+                "healthgate_mode",
+                "Health checks",
+                "presentation",
+                (("observe_only", "Changed owner label"),),
+            ),
+        ),
+    )
+    repeated = adapter.review(project.project_id, selected)
+    assert repeated.request_digest == original.request_digest
+    assert repeated.selection == original.selection
+    assert repeated.source_sha256 == original.source_sha256
+    assert {p: p.read_bytes() for p in before} == before
+    # An older response without the new optional field remains a valid view.
+    legacy = TrainingReview.model_validate(
+        dict(
+            healthgate_mode="observe_only",
+            max_rounds=1,
+            trial_time_budget_minutes=None,
+            formal_time_budget_minutes=None,
+            max_epochs=None,
+            trial_max_epochs=None,
+            formal_max_epochs=None,
+            workflow_parameter_rules=None,
+        )
+    )
+    assert legacy.healthgate_mode_label is None
+    assert training.policy_choice_label("healthgate_mode", "observe_only") == "Changed owner label"
+    assert training.policy_choice_label("healthgate_mode", None) is None
+    assert training.policy_choice_label("healthgate_mode", "future-mode") is None
+    assert training.policy_choice_label("unknown-choice", "observe_only") is None
+
+
+def test_capture_fact_dispatch_ignores_valid_nonfact_contract(captured):
+    """Catalog-valid storage inputs are not training/rules facts or required by this projection."""
+    from tools.candidate_console.capture_facts import capture_facts
+    from tools.candidate_worker.models import CandidateRunRequest
+    from workflows.definition.catalog import CONTRACTS
+
+    adapter, project, choice, _ = captured
+    selected = adapter.select(project.project_id, choice)
+    _, _, operation = adapter._operation(project.project_id, selected, uuid4())
+    request = operation.request
+    outside = {
+        f"external.{b.id}"
+        for b in request.preview.document.definition.externals
+        if b.contract == "storage"
+    }
+    assert outside and "storage" in CONTRACTS
+    raw = request.model_dump(mode="json")
+    raw["files"] = [row for row in raw["files"] if row["reference"] not in outside]
+    revalidated = CandidateRunRequest.model_validate_json(json.dumps(raw))
+    assert capture_facts(revalidated) == capture_facts(request)
+
+
+def test_capture_fact_tampered_selected_bytes_refuse(captured):
+    """The presentation path must check pinned bytes before parsing a chosen fact source."""
+    from tools.candidate_console.capture_facts import capture_facts
+
+    adapter, project, choice, _ = captured
+    selected = adapter.select(project.project_id, choice)
+    _, _, operation = adapter._operation(project.project_id, selected, uuid4())
+    request = operation.request
+    binding = next(
+        b for b in request.preview.document.definition.externals if b.contract == "proposal.input"
+    )
+    observation = next(f for f in request.files if f.reference == f"external.{binding.id}")
+    path = Path(observation.path)
+    path.chmod(0o600)
+    path.write_bytes(path.read_bytes() + b" ")
+    with pytest.raises(OperationFailure) as refused:
+        capture_facts(request)
+    assert refused.value.detail.message == "captured review input changed"
+
+
+def test_unknown_health_mode_is_not_admitted_by_label_fallback():
+    """A missing display label must never make an unknown native policy valid."""
+    from workflows.candidate_training_settings import parse_training_settings
+
+    with pytest.raises(ValidationError, match="healthgate_mode"):
+        parse_training_settings(json.dumps({"launch": {"healthgate_mode": "future-mode"}}))
