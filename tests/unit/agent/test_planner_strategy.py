@@ -318,7 +318,7 @@ NATIVE_PLANNER_IDENTITY_PIN = {
     "name": "native-timing-v1",
     "version": "1",
     "content_sha256": "6dc83ad5cbb0f4d51adf68bdbee08cb574de1c7a17fa9463663edd53415e12ad",
-    "assembly_sha256": "c83a837004bb6f68306bbfacb25c044084fa09cbfe2b8b65e19648e46685c7b7",
+    "assembly_sha256": "259e5513ed7332f1132fcd9d5003f29ee5eb3417888e347c97782a33bf662c42",
 }
 
 
