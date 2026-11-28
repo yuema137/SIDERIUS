@@ -9,6 +9,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from core.runtime_control.process_visibility import PROCESS_VISIBILITY_ENV
+from core.subprocess_env import CUDA_VISIBLE_DEVICES_ENV_VAR
 from tools.workspace_sandbox.gpu import passthrough
 from tools.workspace_sandbox.profile import (
     NETWORK_FILES,
@@ -24,10 +25,15 @@ class SandboxUnavailable(RuntimeError):
 
 
 def child_environment(profile: SandboxProfile, source: Mapping[str, str]) -> dict[str, str]:
-    missing = [name for name in profile.environment_names if not source.get(name)]
+    names = tuple(
+        name
+        for name in profile.environment_names
+        if profile.cuda_visibility is None or name != CUDA_VISIBLE_DEVICES_ENV_VAR
+    )
+    missing = [name for name in names if not source.get(name)]
     if missing:
         raise SandboxUnavailable("export required environment variable(s): " + ", ".join(missing))
-    env = {name: source[name] for name in profile.environment_names}
+    env = {name: source[name] for name in names}
     env.update(
         {
             "HOME": "/sandbox-home",
@@ -47,7 +53,7 @@ def child_environment(profile: SandboxProfile, source: Mapping[str, str]) -> dic
             "PYTHONDONTWRITEBYTECODE": "1",
         }
     )
-    return env
+    return profile.cuda_visibility.apply(env) if profile.cuda_visibility is not None else env
 
 
 def command_prefix(profile: SandboxProfile) -> list[str]:

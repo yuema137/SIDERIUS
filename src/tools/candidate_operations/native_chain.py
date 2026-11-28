@@ -8,6 +8,7 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from core.native_observation import observation_policy
+from core.subprocess_env import CUDA_VISIBLE_DEVICES_ENV_VAR
 from tools.candidate_worker.preflight import credential_requirements, require_credentials
 from tools.native_chain.models import NativeChainCapture
 from tools.native_chain.review import read_bytes as capture_bytes
@@ -18,6 +19,7 @@ from tools.workspace_sandbox.runner import (
     ObservedSpawnFailure,
     run_observed,
 )
+from tools.workspace_sandbox.visibility import CudaVisibility
 
 from .files import JSON_LIMIT, canonical, directory, encode, overlap, publish, read_model
 from .models import Completion, OperationFailure, OperationRecord, OperationStoreConfig
@@ -38,6 +40,28 @@ def captured(request: NativeChainOperationRequest) -> NativeChainCapture:
     if hashlib.sha256(payload).hexdigest() != request.capture_sha256:
         raise OperationFailure("capture", "capture digest changed")
     return NativeChainCapture.model_validate_json(payload)
+
+
+def captured_visibility(request: NativeChainOperationRequest) -> CudaVisibility | None:
+    """Read the pinned capture; an absent legacy observation makes no new claim."""
+    hardware = captured(request).environment.gpu_runtime.hardware
+    if "cuda_visible_devices" not in hardware.model_fields_set:
+        return None
+    return CudaVisibility(cuda_visible_devices=hardware.cuda_visible_devices)
+
+
+def captured_launch_environment(
+    request: NativeChainOperationRequest, source: Mapping[str, str]
+) -> dict[str, str]:
+    """Carry only the capture's recorded selector through the detached wrapper."""
+    visibility = captured_visibility(request)
+    names = tuple(
+        name
+        for name in request.environment_names
+        if visibility is None or name != CUDA_VISIBLE_DEVICES_ENV_VAR
+    )
+    result = environment(names, source)
+    return visibility.apply(result) if visibility is not None else result
 
 
 def shell_arguments(
@@ -93,6 +117,7 @@ def sandbox_profile(
         network=request.network,
         devices=tuple(canonical(p) for p in request.devices),
         environment_names=request.environment_names,
+        cuda_visibility=captured_visibility(request),
         timeout_seconds=request.timeout_seconds,
     )
 

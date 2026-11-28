@@ -110,11 +110,13 @@ if sys.argv[0].endswith("/native_chain/iteration.py") and "--iteration" in sys.a
         )
     )
 
+    launch_environment = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1", "CUDA_VISIBLE_DEVICES": ""}
+
     def command(module, *arguments):
         result = subprocess.run(
             [sys.executable, "-m", module, *arguments],
             cwd=root,
-            env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
+            env=launch_environment,
             capture_output=True,
             text=True,
             timeout=120,
@@ -126,6 +128,14 @@ if sys.argv[0].endswith("/native_chain/iteration.py") and "--iteration" in sys.a
 
     command("tools.native_chain", "review", "--request", str(capture_request))
     capture = tmp_path / "review/capture.json"
+    captured_hardware = json.loads(capture.read_text())["environment"]["gpu_runtime"]["hardware"]
+    assert (
+        captured_hardware["cuda_visible_devices"] == ""
+        and not captured_hardware["device_available"]
+    )
+    # The detached launcher no longer has the reviewed selector. Mounted GPU
+    # nodes must still observe the capture's explicit CPU-only view.
+    launch_environment.pop("CUDA_VISIBLE_DEVICES")
     devices = tuple(
         str(p)
         for folder in (Path("/dev"), Path("/dev/nvidia-caps"))
@@ -177,6 +187,11 @@ if sys.argv[0].endswith("/native_chain/iteration.py") and "--iteration" in sys.a
     proof = json.loads(marker.read_text())
     assert proof["shells"] and proof["second_absent"]
     workspace = envelope / "workspace"
+    hardware_files = list(workspace.rglob("*_hardware.json"))
+    assert hardware_files
+    for hardware_file in hardware_files:
+        observed = json.loads(hardware_file.read_text())
+        assert observed["cuda_visible_devices"] == "" and not observed["device_available"]
     assert not (workspace / "iter_002").exists()
     assert not any(
         (workspace / name).exists() for name in ("STOP", "chain_stopped.json", ".chain_halted")
@@ -244,6 +259,11 @@ if sys.argv[0].endswith("/native_chain/iteration.py") and "--iteration" in sys.a
     assert all(row["artifact_verified"] for row in native["evidence"]["checkpoints"])
     interpreted = list((workspace / "iter_002").rglob("interpretation_iter_002.json"))
     assert len(interpreted) == 1 and json.loads(interpreted[0].read_text())["cold_start"] is False
+    hardware_files = list(workspace.rglob("*_hardware.json"))
+    assert len(hardware_files) >= 2
+    for hardware_file in hardware_files:
+        observed = json.loads(hardware_file.read_text())
+        assert observed["cuda_visible_devices"] == "" and not observed["device_available"]
     assert all(path.read_bytes() == raw for path, raw in preserved.items())
     old = command(
         "tools.candidate_operations", "status", *base, "--operation-id", str(original.request_id)

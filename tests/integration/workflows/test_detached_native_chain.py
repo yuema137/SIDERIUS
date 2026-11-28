@@ -75,11 +75,13 @@ def test_public_detached_native_chain(tmp_path):
         )
     )
 
+    launch_environment = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1", "CUDA_VISIBLE_DEVICES": ""}
+
     def command(module, *arguments):
         result = subprocess.run(
             [sys.executable, "-m", module, *arguments],
             cwd=root,
-            env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
+            env=launch_environment,
             capture_output=True,
             text=True,
             timeout=120,
@@ -89,6 +91,14 @@ def test_public_detached_native_chain(tmp_path):
 
     command("tools.native_chain", "review", "--request", str(capture_request))
     capture = tmp_path / "review/capture.json"
+    captured_hardware = json.loads(capture.read_text())["environment"]["gpu_runtime"]["hardware"]
+    assert (
+        captured_hardware["cuda_visible_devices"] == ""
+        and not captured_hardware["device_available"]
+    )
+    # The detached launcher no longer has the reviewed selector. Mounted GPU
+    # nodes must still observe the capture's explicit CPU-only view.
+    launch_environment.pop("CUDA_VISIBLE_DEVICES")
     assert 4 * 1024 * 1024 < capture.stat().st_size <= 16777216
     # Explicit read-only hardware observation; no scientific kernels are requested.
     devices = tuple(str(p) for p in Path("/dev").glob("nvidia*") if p.is_char_device())
@@ -161,6 +171,11 @@ def test_public_detached_native_chain(tmp_path):
     assert all(r["manifest_verified"] and r["artifact_verified"] for r in evidence["checkpoints"])
     assert evidence["token_run_id"] != str(request.request_id)
     workspace = envelope / "workspace"
+    hardware_files = list(workspace.rglob("*_hardware.json"))
+    assert hardware_files
+    for hardware_file in hardware_files:
+        observed = json.loads(hardware_file.read_text())
+        assert observed["cuda_visible_devices"] == "" and not observed["device_available"]
     interpreted = list((workspace / "iter_002").rglob("interpretation_iter_002.json"))
     assert len(interpreted) == 1
     assert json.loads(interpreted[0].read_text())["cold_start"] is False
