@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const $ = id => document.getElementById(id), session = window.consoleSession, store = window.intentStore;
-  let choices = [], review = null, generation = 0, reviewing = false, loading = false;
+  let choices = [], review = null, generation = 0, reviewing = false, loading = null;
   let pending = null, submitting = false;
   const say = message => { $('native-chain-status').textContent = store.blocked(pending) ? store.message(pending) : message; };
   const current = (version, revision) => version === generation && revision === session.revision && session.connected;
@@ -39,8 +39,9 @@
     $('native-chain-details').replaceChildren(dl);
   }
   async function loadChoices() {
-    if (!session.connected || loading || window.consoleNavigation?.view !== 'home') return;
-    loading = true; const version = generation, revision = session.revision, selected = $('native-chain-choice').value;
+    if (!session.connected || !session.operationsStoreId || loading || window.consoleNavigation?.view !== 'home') return;
+    const request = {}; loading = request;
+    const version = generation, revision = session.revision, selected = $('native-chain-choice').value;
     try {
       const result = await session.request('native-chain/choices');
       if (!current(version, revision)) return;
@@ -49,7 +50,7 @@
       if (choices.some(c => c.choice_id === selected)) $('native-chain-choice').value = selected;
       if (!choices.length && (!pending || store.matches(pending))) say('No native captures configured. Known operation UUIDs remain available in Monitor.');
     } catch (error) { if (current(version, revision)) say('Native choices unavailable: ' + error.message); }
-    finally { if (current(version, revision)) loading = false; controls(); }
+    finally { if (loading === request) loading = null; controls(); }
   }
   $('native-chain-choice').addEventListener('change', () => { invalidate(); say('Review this configured capture before launching. Any pending launch UUID is retained.'); });
   $('native-chain-review').addEventListener('click', async () => {
@@ -107,14 +108,15 @@
   $('native-chain-check').addEventListener('click', () => void check());
   $('native-chain-retry').addEventListener('click', () => void submit());
   session.subscribe(state => {
-    invalidate(); loading = false;
+    invalidate(); loading = null;
     if (state.connected) { void loadChoices(); void check(); }
     else say(pending ? 'Disconnected. Pending UUID retained; reconnect to check admission.' : 'Connect to review a configured native capture.');
   });
   window.addEventListener('console-store', () => {
-    invalidate(); loading = false;
+    invalidate(); loading = null;
     if (pending && !store.matches(pending)) say(store.message(pending));
     else if (session.connected) void check();
+    void loadChoices();
   });
   window.addEventListener('console-view', event => { if (event.detail.view === 'home') void loadChoices(); });
   controls();

@@ -3548,11 +3548,14 @@ store provenance fence delayed callbacks; review generation also advances on
 `console-store`, which can occur without changing session revision. Legacy
 preparation polling refuses to read a retained UUID against another store. A
 known-UUID-only connection may have no store identity until `choices()` succeeds;
-intent actions remain blocked during that interval.
+intent actions remain blocked during that interval. Native choices load once a
+store is discovered, including without another Home navigation. Each choices
+request owns its loading token: invalidating a review cannot strand the loading
+latch, and an old callback cannot release a newer request’s token.
 
 `tests/browser/store_bound_intents.mjs` loads the shipped controllers and DOM in
 Chromium against a real loopback HTTP server. Synthetic admission holds responses
 across two store identities with identical task/choice identifiers. It records
 zero foreign-store old-UUID reads or payload POSTs, retained evidence, late review
-fencing, unknown-store blocking and same-store recovery. Its dispatch counter
+fencing, unknown-store blocking, choices-request ownership and same-store recovery. Its dispatch counter
 belongs to the synthetic fixture, not a scientific/native execution claim.

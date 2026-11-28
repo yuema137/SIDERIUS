@@ -15,7 +15,8 @@ const assets = resolve(root, 'src/tools/candidate_console/static');
 for (const key of ['CONSOLE_PLAYWRIGHT_MODULE', 'CONSOLE_BROWSER_EXECUTABLE']) assert.ok(process.env[key], `Set ${key}`);
 const A = 'a'.repeat(32), B = 'b'.repeat(32), digest = 'd'.repeat(64);
 const calls = [], operations = new Map(), held = new Map();
-let activeStore = null, holdReview = false, releaseReview = null;
+let activeStore = null, holdReview = false, releaseReview = null, delayChoices = false;
+const choiceResponses = [];
 const readiness = {ready: true, required_names: [], omitted_names: [], unresolved_routes: [], present_names: [], missing_names: [], file_status: 'not_needed', instructions: []};
 const task = {task_id: 'same-task', label: 'Same task on both stores', task_manifest: '/fixture/task', data_root: '/fixture/data', llm_config_file: '/fixture/llm', preparation_root: '/fixture/prepared', candidate_root: '/fixture/candidates', preparation_timeout_seconds: 120, candidate_timeout_seconds: 300};
 const server = createServer(async (req, res) => {
@@ -35,7 +36,10 @@ const server = createServer(async (req, res) => {
   const payload = raw ? JSON.parse(raw) : undefined;
   calls.push({store, method: req.method, path, payload});
   if (path === '/api/choices') return reply({operations_store_id: store, tasks: [task]});
-  if (path === '/api/native-chain/choices') return reply([{choice_id: 'same-choice', label: 'Same native choice on both stores'}]);
+  if (path === '/api/native-chain/choices') {
+    if (delayChoices) await new Promise(resolve => choiceResponses.push(resolve));
+    return reply([{choice_id: 'same-choice', label: 'Native choice on ' + store}]);
+  }
   if (path === '/api/native-chain/review') return reply({choice_id: 'same-choice', request_digest: digest, credential_readiness: readiness, admission: {run_name: 'offline', recipe: 'fixture', input_files: []}, capture_path: '/fixture/capture', read_only: [], devices: [], environment_names: []});
   if (['/api/native-chain/launch', '/api/preparations', '/api/candidates'].includes(path)) {
     const id = payload.operation_id || payload.candidate_operation_id;
@@ -76,7 +80,7 @@ async function connect(page, token) {
   await page.locator('#token').fill(token); await page.locator('#access-form').evaluate(el => el.requestSubmit());
   await until(() => page.evaluate(() => window.consoleSession.connected));
 }
-async function pageFor() {
+async function pageFor(unknownStore = false) {
   const page = await browser.newPage(); page.on('pageerror', e => faults.push(e.message));
   await page.addInitScript(() => {
     window.consoleNavigation = {view: 'home', operation: '', isOperationId: id => /^[0-9a-f-]{36}$/.test(id)};
@@ -86,7 +90,9 @@ async function pageFor() {
     window.loopEndedSentence = () => '';
     window.presentTokenSnapshot = () => {};
   });
-  await page.goto(origin); await connect(page, 'A');
+  await page.goto(origin);
+  if (unknownStore) await page.evaluate(() => {window.consoleNavigation.operation = '11111111-1111-4111-8111-111111111111';});
+  await connect(page, 'A');
   await page.locator('details').evaluateAll(els => els.forEach(el => {el.open = true;}));
   return page;
 }
@@ -105,6 +111,32 @@ async function blocked(page, ids, status, buttons) {
 }
 try {
   browser = await chromium.launch({headless: true, executablePath: process.env.CONSOLE_BROWSER_EXECUTABLE});
+  // Discovering a store after a deep-link connection must populate choices without
+  // requiring another Home navigation; old choices responses must not own new latches.
+  const race = await pageFor(true);
+  assert.equal(await race.evaluate(() => window.consoleSession.operationsStoreId), null);
+  await race.evaluate(() => {window.consoleNavigation.operation = '';});
+  await race.evaluate(() => window.consoleSession.choices());
+  await until(async () => await race.locator('#native-chain-choice option').count() === 2);
+  delayChoices = true;
+  const home = () => race.evaluate(() => window.dispatchEvent(new CustomEvent('console-view', {detail: {view: 'home', valid: true}})));
+  await home(); await until(() => choiceResponses.length === 1);
+  await race.locator('#native-chain-choice').selectOption('same-choice');
+  let received = race.waitForResponse('**/api/native-chain/choices');
+  choiceResponses.shift()(); await (await received).finished();
+  await home(); await until(() => choiceResponses.length === 1);
+  activeStore = B; await race.evaluate(() => window.consoleSession.choices());
+  await until(() => choiceResponses.length === 2);
+  received = race.waitForResponse('**/api/native-chain/choices');
+  choiceResponses.shift()(); await (await received).finished();
+  const countBefore = calls.filter(c => c.path === '/api/native-chain/choices').length;
+  await home();
+  assert.equal(calls.filter(c => c.path === '/api/native-chain/choices').length, countBefore, 'Old finally cannot release newer choices latch');
+  received = race.waitForResponse('**/api/native-chain/choices');
+  choiceResponses.shift()(); await (await received).finished();
+  await until(async () => (await race.locator('#native-chain-choice').textContent()).includes(B));
+  await race.close(); activeStore = null; delayChoices = false;
+
   const native = await pageFor();
   await native.locator('#native-chain-choice').selectOption('same-choice');
   await native.locator('#native-chain-review').click();
@@ -189,6 +221,7 @@ try {
   console.log('PASS store-bound native, preparation, review and candidate intents; same-store dispatches=1 each; cross-store old-UUID reads/posts=0');
 } finally {
   for (const release of held.values()) release();
+  for (const release of choiceResponses) release();
   if (browser) await browser.close();
   await new Promise(r => server.close(r));
 }
