@@ -249,11 +249,12 @@ def test_production_tuner_input_matches_pre_extraction_oracle(
     # #1472 labels the reflector's Data Volume Context portions by round mode
     # and source (prompts.py is part of the fingerprinted planner content).
     # #1496 discloses validation_max_portion clamps in that same block.
+    # #1504 makes shared reflector advice follow executed scope ownership.
     # Preserve the archived oracle and pin the reviewed new bytes.
     baseline_content = expected["expected_planner_strategy"].pop("content_sha256")
     assert baseline_content == "73b7df9cad19e398695f057ef322e3ad01d07e1d3e0a6c0f85e918d06594c562"
     assert payload["expected_planner_strategy"].pop("content_sha256") == (
-        "6dc83ad5cbb0f4d51adf68bdbee08cb574de1c7a17fa9463663edd53415e12ad"
+        "44436a50157b1934abdcada7ef9eef14fd2d2e99dce2fdb02f130fed209f66d8"
     )
     # Issue #983 — the workflow generates a run seed per run (a seed-owned
     # path); the oracle predates it. Keep its bytes and check the forwarded
