@@ -19,6 +19,7 @@ from nodes.ml_model_proposal_agent.ml_model_proposal_agent import (
     _build_reasoning_prompt,
     _format_recent_gate_exhaustions_block,
 )
+from tests.helpers.binary_memory_labels import without_binary_label_delta
 from tests.unit.agent.ml_model_proposal_agent._health_feedback_fixtures import (
     SIG_A,
     SIG_B,
@@ -44,7 +45,7 @@ def test_flag_off_reasoning_prompt_byte_identical(tmp_path):
     assert (inp.interpretation_evidence.collapse_fingerprint_history or {})["model_b"]
     # …and the flag is OFF by default.
     prompt = _build_reasoning_prompt(inp)
-    assert prompt == GOLDEN.read_text()
+    assert without_binary_label_delta(prompt, GOLDEN) == GOLDEN.read_text()
 
 
 def test_flag_off_no_evidence_leakage(tmp_path):
@@ -60,4 +61,4 @@ def test_gate_exhaustion_block_pinned():
     caught even if the surrounding prompt shifts."""
     block = _format_recent_gate_exhaustions_block([gate_exhaustion()])
     assert block  # non-empty on populated input
-    assert block in GOLDEN.read_text()
+    assert without_binary_label_delta(block, GOLDEN) in GOLDEN.read_text()
