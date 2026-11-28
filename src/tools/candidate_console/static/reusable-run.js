@@ -123,7 +123,7 @@
     const training = value.facts?.training;
     if (training) {
       line('Tuning rounds per iteration', training.max_rounds);
-      line('Health mode', ({observe_only: 'Record only', blocking: 'Block on failure'})[training.healthgate_mode] || 'Not declared');
+      line('Health mode', training.healthgate_mode_label || 'Not declared');
       for (const phase of ['trial', 'formal']) {
         const budget = training[`${phase}_time_budget_minutes`];
         const epochs = training[`${phase}_max_epochs`];
