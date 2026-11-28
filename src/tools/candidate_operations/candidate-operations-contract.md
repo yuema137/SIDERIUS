@@ -350,13 +350,35 @@ identity is read from `/proc` while it is unreaped (its PID cannot be reused)
 and bound. A `Popen` `OSError` removes the reservation and publishes
 `spawn_failure.json` as before, so a failed operation directory may hold both
 `placement.json` and `spawn_failure.json`; the placement then names a
-reservation that no longer exists. If publication of `host_reservation.json`,
-`placement.json`, `host_grant.json` or `queued.json` fails or is interrupted,
-`LedgerSlot.reserve` removes its own entry under the still-held admission lock
-and re-raises before spawn. The claim, any already-published files and the
-ordinal counter remain durable; no automatic retry occurs. Cleanup failure
-propagates and conservatively retains the entry. A failure while binding an
-already-spawned child retains the entry for the existing liveness machinery.
+reservation that no longer exists. `submit._claim_and_spawn` owns one continuous
+cleanup guard from `LedgerSlot.reserve` through reading its observation and the
+spawn call. This includes failure or interruption after the ledger's atomic
+replace, during publication of `host_reservation.json`, `placement.json`,
+`host_grant.json` or `queued.json`, and after reserve has returned but before
+spawn. It removes only its own entry under the still-held admission lock. The
+claim, any already-published files, earlier entries and the ordinal counter
+remain durable; no automatic retry occurs. An `OSError` before the spawn call
+propagates without inventing `spawn_failure.json`; the existing spawn `OSError`
+path still publishes that marker. The local `spawn_attempted` flag identifies
+this error-classification boundary, not evidence that a child does or does not
+exist. Cleanup failure propagates without another spawn or retry; an interrupted
+atomic cleanup may already have removed the entry or may leave it present.
+Existing ledger readers and liveness rules remain authoritative; no rollback or
+state guess is attempted. Child
+identity binding (`slot.spawned`) and handle construction are outside the guard:
+a failure while binding an already-spawned child retains the entry for the
+existing liveness machinery.
+
+An interruption inside `Popen` can leave an unconfirmed child. The existing
+policy revokes that grant while still holding the ledger lock and re-raises;
+this is not classified as a confirmed spawn failure. The placed-child
+confirmation and queued-child polling owners below must refuse a removed entry
+before native work. A missing `process.json` alone never proves no child exists.
+`test_host_reservation_failures.py` covers actual post-replace and post-return
+interruptions for placed/queued entries, both `KeyboardInterrupt` and `OSError`,
+and a real subprocess executing the production confirmation path with native
+dispatch replaced by a test-only sentinel. Existing binding-uncertainty and
+unconfirmed-child controls remain separate witnesses.
 
 Placed-child confirmation (#1108). The submitter holds the ledger lock from
 writing the entry until it has bound the child or removed the entry. A directly
