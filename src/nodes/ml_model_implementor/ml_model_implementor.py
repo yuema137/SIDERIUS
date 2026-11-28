@@ -63,6 +63,7 @@ from core.capability_registry import (
 )
 from core.generated_artifact_name import validate_generated_artifact_name
 from core.hardware_context import HardwareContext
+from core.memory_units import format_gib
 from core.probe_seeds import probe_process_seeds, require_probe_seed, standalone_probe_seed
 from core.record_encoding import decode_record, record_json
 from core.run_seed_lock import run_seed_argument
@@ -1247,7 +1248,7 @@ def _render_capacity_budget(
         return _CAPACITY_BUDGET_WITHOUT_HARDWARE
     cap = hardware_context.effective_cap_gb(vram_budget_gb)
     return (
-        f"- GPU budget: this run's effective VRAM cap is {cap:.2f} GB on "
+        f"- GPU budget: this run's effective VRAM cap is {format_gib(f'{cap:.2f}')} on "
         f"{hardware_context.device_name}. Size the initial architecture to "
         f"stay comfortably below it — the VRAM engine rejects any "
         f"configuration whose predicted peak exceeds the cap, and a rejection "

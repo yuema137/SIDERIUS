@@ -53,6 +53,7 @@ from agent.schemas.model_io_contract import ModelIOContract
 from agent.schemas.preflight import StaticPreflightBypass, StaticPreflightEvidence
 from agent.skills.evaluate_vram_skill.probe_budgets import ProbeBudgets
 from core.capability_registry import CapabilityContractSnapshot
+from core.memory_units import format_gib
 from core.preflight_estimation import PreflightEstimatorIdentity, active_preflight_identity
 from core.runtime_control.inference_measurement_binding import MeasurementSources
 from core.runtime_control.process_group import (
@@ -442,7 +443,7 @@ class IsolatedProbeResult(BaseModel):
         if self.outcome == "COMPLETED_MEASUREMENT":
             return (
                 f"Pre-flight completed: {self.realized_parameter_count:,} parameters, "
-                f"estimated {self.estimated_gb} GB against a {self.vram_cap_gb} GB cap."
+                f"estimated {format_gib(f'{self.estimated_gb}')} against a {format_gib(f'{self.vram_cap_gb}')} cap."
             )
         if self.outcome == "MEASURED_CUDA_OOM":
             return (
@@ -451,16 +452,20 @@ class IsolatedProbeResult(BaseModel):
             )
         if self.outcome == "MEASURED_PEAK_ABOVE_VRAM_CAP":
             return (
-                f"Measured peak VRAM exceeded the {self.vram_cap_gb} GB cap. "
+                f"Measured peak VRAM exceeded the {format_gib(f'{self.vram_cap_gb}')} cap. "
                 "Reduce GPU memory use (batch size, sequence length, or capacity)."
             )
         if self.outcome == "MEASURED_HOST_MEMORY_EXCEEDED":
-            allowance = f"{self.host_memory.limit_gib} GiB" if self.host_memory else "its allowance"
+            allowance = (
+                f"{format_gib(f'{self.host_memory.limit_gib}')}"
+                if self.host_memory
+                else "its allowance"
+            )
             return (
                 f"The candidate exceeded the bounded host-memory allowance during "
                 f"preflight ({allowance}). This is a HOST (CPU) memory limit, NOT "
                 f"a GPU VRAM verdict — the model's VRAM footprint was not shown to "
-                f"exceed {self.vram_cap_gb} GB. Reduce host-memory-heavy preflight "
+                f"exceed {format_gib(f'{self.vram_cap_gb}')}. Reduce host-memory-heavy preflight "
                 f"behaviour: sequence handling, tracing cost, or construction "
                 f"footprint. Do not reduce GPU parameter count on this basis alone."
             )
@@ -468,7 +473,7 @@ class IsolatedProbeResult(BaseModel):
             return (
                 "The candidate could not be allocated in host (CPU) memory during "
                 "preflight. This is a HOST memory result, NOT a GPU VRAM verdict — "
-                f"the model's VRAM footprint was not shown to exceed {self.vram_cap_gb} GB. "
+                f"the model's VRAM footprint was not shown to exceed {format_gib(f'{self.vram_cap_gb}')}. "
                 "Reduce host-memory-heavy preflight behaviour (sequence handling, "
                 "tracing cost, construction footprint). Do not reduce GPU parameter "
                 "count on this basis alone."
@@ -683,8 +688,8 @@ def run_isolated_preflight(
         return _result(
             "MEASURED_HOST_MEMORY_EXCEEDED",
             (
-                f"worker tree reached {host_evidence.peak_worker_rss_gib} GiB against "
-                f"a {host_evidence.limit_gib} GiB allowance; terminated by the parent "
+                f"worker tree reached {format_gib(f'{host_evidence.peak_worker_rss_gib}')} against "
+                f"a {format_gib(f'{host_evidence.limit_gib}')} allowance; terminated by the parent "
                 f"(TERM sent={term_sent}, KILL sent={kill_sent})"
             ),
             "host_memory_monitor",
@@ -712,8 +717,8 @@ def run_isolated_preflight(
             return _result(
                 "MEASURED_HOST_MEMORY_EXCEEDED",
                 (
-                    f"worker was SIGKILLed at {host_evidence.peak_worker_rss_gib} GiB, "
-                    f"within 10% of the {host_evidence.limit_gib} GiB allowance"
+                    f"worker was SIGKILLed at {format_gib(f'{host_evidence.peak_worker_rss_gib}')}, "
+                    f"within 10% of the {format_gib(f'{host_evidence.limit_gib}')} allowance"
                 ),
                 "worker_exit",
             )

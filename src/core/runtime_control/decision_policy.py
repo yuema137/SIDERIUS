@@ -41,6 +41,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from core.memory_units import format_gib
 from core.runtime_control.estimate_types import (
     RuntimeEstimate,
     evidence_rank,
@@ -290,13 +291,13 @@ class RuntimeDecisionPolicy:
         ):
             if estimate.blocking_eligible:
                 reasons.append(
-                    f"measured peak VRAM {estimate.peak_vram_gb:.2f} GB exceeds "
-                    f"budget {budget.vram_gb:.2f} GB"
+                    f"measured peak VRAM {format_gib(f'{estimate.peak_vram_gb:.2f}')} exceeds "
+                    f"budget {format_gib(f'{budget.vram_gb:.2f}')}"
                 )
                 return _decision("REJECT")
             reasons.append(
-                f"projected peak VRAM {estimate.peak_vram_gb:.2f} GB exceeds "
-                f"budget {budget.vram_gb:.2f} GB (non-blocking provenance — advisory)"
+                f"projected peak VRAM {format_gib(f'{estimate.peak_vram_gb:.2f}')} exceeds "
+                f"budget {format_gib(f'{budget.vram_gb:.2f}')} (non-blocking provenance — advisory)"
             )
             return _decision("ADVISORY")
 

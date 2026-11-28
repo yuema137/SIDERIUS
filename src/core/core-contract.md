@@ -429,3 +429,9 @@ framework revision.
 `scoring_utils.coerce_nonfinite_to_none` no longer runs on any new write; it
 remains for comparisons with legacy null-projected storage images.
 Evidence: `tests/unit/execute_tools/test_scoring_output_nonfinite.py`.
+
+## Binary memory presentation
+
+`core.memory_units.format_gib(magnitude: str)` owns the ` GiB` suffix for quantities whose callers establish binary units. It performs no conversion, rounding, validation or resource-policy calculation. Callers retain their existing byte conversions and numerical spelling, including lossless evidence floats. Historical public `*_gb` names, numeric values, constraints/defaults and optional missingness remain unchanged. Schema descriptions, prompt text and diagnostic reasons for these proven quantities intentionally say GiB; archives are not relabelled. Unknown-unit `CapacityCheck` and campaign quantities retain their current GB text.
+
+The helper is explicitly source-bound by rendering, preflight estimation and native planner assembly identities. These are three independent manifests, not a recursive dependency graph. An owner-drift guard checks the actual `format_gib` function definition in each payload; old expected identities or affected profile/composed locks must refuse a changed helper, without rewriting old artifacts. Generated-runtime and other identity effects are measured from their own closures.

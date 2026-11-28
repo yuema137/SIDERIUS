@@ -36,6 +36,7 @@ from agent.utils.architectural_pattern_tagger import (
     VRAM_FACTOR_THRESHOLD,
     tag_architecture,
 )
+from core.memory_units import format_gib
 from execute_tools.health_checks.candidate_eligibility import (
     classify_candidate_health,
     is_valid_candidate,
@@ -648,15 +649,15 @@ def _render_gate_exhaustion_summary(
     # VRAM diagnostic.
     if vram_budget_gb is not None and baseline_vram is not None:
         parts.append(
-            f"The baseline already estimated {baseline_vram:.2f} GB VRAM vs "
-            f"the {vram_budget_gb:.2f} GB {active_mode} budget "
+            f"The baseline already estimated {format_gib(f'{baseline_vram:.2f}')} VRAM vs "
+            f"the {format_gib(f'{vram_budget_gb:.2f}')} {active_mode} budget "
             f"(factor {baseline_vram_factor:.2f}×); the tuner's mutations "
             f"reached factor {worst_vram_factor:.2f}× at worst."
         )
     elif vram_budget_gb is not None and worst_vram_factor is not None:
         parts.append(
             f"VRAM estimates reached factor {worst_vram_factor:.2f}× of the "
-            f"{vram_budget_gb:.2f} GB {active_mode} budget at worst "
+            f"{format_gib(f'{vram_budget_gb:.2f}')} {active_mode} budget at worst "
             f"(baseline estimate not recorded)."
         )
 
@@ -754,15 +755,15 @@ def _render_gate_exhaustion_trigger_b_summary(
     # VRAM diagnostic.
     if vram_budget_gb is not None and baseline_vram is not None:
         parts.append(
-            f"Burst baseline estimated {baseline_vram:.2f} GB VRAM vs the "
-            f"{vram_budget_gb:.2f} GB {active_mode} budget "
+            f"Burst baseline estimated {format_gib(f'{baseline_vram:.2f}')} VRAM vs the "
+            f"{format_gib(f'{vram_budget_gb:.2f}')} {active_mode} budget "
             f"(factor {baseline_vram_factor:.2f}×); worst factor in burst "
             f"reached {worst_vram_factor:.2f}×."
         )
     elif vram_budget_gb is not None and worst_vram_factor is not None:
         parts.append(
             f"Burst VRAM estimates reached factor {worst_vram_factor:.2f}× "
-            f"of the {vram_budget_gb:.2f} GB {active_mode} budget at worst "
+            f"of the {format_gib(f'{vram_budget_gb:.2f}')} {active_mode} budget at worst "
             f"(burst baseline estimate not recorded)."
         )
 

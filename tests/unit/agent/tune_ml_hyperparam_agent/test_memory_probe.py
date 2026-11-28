@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import json
 import os
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
@@ -46,7 +47,7 @@ class TestProbeStdoutFormat:
         assert "phase=start" in out
         assert "rss=" in out
         assert "vms=" in out
-        assert " GB" in out
+        assert " GiB" in out
 
     def test_iter_can_be_string(self, capsys):
         """iter_idx accepts any JSON-serialisable value."""
@@ -209,3 +210,19 @@ class TestPostGcPhase:
         rows = [json.loads(line) for line in (tmp_path / TRACE_FILENAME).read_text().splitlines()]
         assert [r["phase"] for r in rows] == ["end", "post_gc"]
         assert [r["iter"] for r in rows] == [1, 1]
+
+
+def test_known_binary_bytes_keep_numeric_trace_fields(tmp_path, monkeypatch, capsys):
+    """1 GiB must not become 1 decimal GB or change the persisted numeric value."""
+    assert memory_probe.psutil is not None
+    monkeypatch.setattr(memory_probe, "_PSUTIL_AVAILABLE", True)
+    monkeypatch.setattr(
+        memory_probe.psutil,
+        "Process",
+        lambda _: SimpleNamespace(memory_info=lambda: SimpleNamespace(rss=2**30, vms=2**31)),
+    )
+    row = probe_memory(1, "known_bytes", workspace=str(tmp_path))
+    assert row["rss_gb"] == 1.0
+    assert row["vms_gb"] == 2.0
+    assert "rss=1.00 GiB vms=2.00 GiB" in capsys.readouterr().out
+    assert json.loads((tmp_path / TRACE_FILENAME).read_text()) == row

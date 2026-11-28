@@ -256,6 +256,7 @@ def test_generated_name_guard_bytes_remain_in_assembly_identity(monkeypatch):
         "agent/skills/training_skill/estimator.py",
         "core/runtime_control/admission.py",
         "core/runtime_control/prephase_admission.py",
+        "core/memory_units.py",
     ],
 )
 def test_probe_helper_change_invalidates_identity_profile_and_run_lock(

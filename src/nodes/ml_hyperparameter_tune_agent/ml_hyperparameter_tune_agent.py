@@ -40,6 +40,7 @@ from agent.schemas.task_config import ForwardContract
 from core.generated_artifact_name import validate_generated_artifact_name
 from core.hardware_context import get_or_create
 from core.layout import checkout_root
+from core.memory_units import format_gib
 from core.record_role import observed_attempt_role
 from core.retired_seed_pins import refuse_set_pins
 from core.run_invariants import (
@@ -1049,8 +1050,8 @@ class HyperparamTuningAgent:
         hardware_context = get_or_create(Path(workspace), run_name)
         print(
             f"[Tuner] Hardware context: {hardware_context.device_name} "
-            f"| total={hardware_context.total_memory_gb:.1f} GB "
-            f"| cap={hardware_context.usable_cap_gb:.1f} GB "
+            f"| total={format_gib(f'{hardware_context.total_memory_gb:.1f}')} "
+            f"| cap={format_gib(f'{hardware_context.usable_cap_gb:.1f}')} "
             f"| host={hardware_context.hostname} "
             f"| available={hardware_context.device_available}"
         )

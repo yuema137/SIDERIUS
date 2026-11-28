@@ -342,7 +342,7 @@ class ImplementorInput(BaseModel):
     )
     vram_budget_gb: OperatorVramBudgetGb | None = Field(
         default=None,
-        description="Active operator-defined VRAM ceiling (GB) for this "
+        description="Active operator-defined VRAM ceiling (GiB) for this "
         "iteration, threaded from the workflow exactly as for the proposer. "
         "Combined with ``hardware_context`` through "
         "``HardwareContext.effective_cap_gb``, which is the single rule both "

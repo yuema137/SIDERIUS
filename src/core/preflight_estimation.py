@@ -53,6 +53,7 @@ def estimation_assembly_digest() -> str:
         root / name
         for name in (
             "core/preflight_observations.py",
+            "core/memory_units.py",
             "core/training_seeds.py",
             "core/seeding.py",
             "core/generated_artifact_name.py",

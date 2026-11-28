@@ -146,6 +146,7 @@ def _with_assembly_identity(
         "metric_order.py",
     ):
         sources[f"../execute_tools/{name}"] = (root.parent / "execute_tools" / name).read_bytes()
+    sources["../core/memory_units.py"] = (root.parent / "core" / "memory_units.py").read_bytes()
     digest = source_fingerprint(sources)
     identity = strategy.identity.model_copy(update={"assembly_sha256": digest})
     if expected is not None and identity != expected:

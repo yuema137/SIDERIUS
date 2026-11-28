@@ -25,7 +25,7 @@ Each probe emits two things:
 
 1. One stdout line, human-readable::
 
-       [MEM] iter=N phase=pre_score rss=12.34 GB vms=56.78 GB
+       [MEM] iter=N phase=pre_score rss=12.34 GiB vms=56.78 GiB
 
 2. When a ``workspace`` is supplied, one JSON row appended to
    ``{workspace}/memory_trace.jsonl``::
@@ -46,6 +46,8 @@ import datetime
 import json
 import os
 from typing import Any
+
+from core.memory_units import format_gib
 
 try:
     import psutil  # type: ignore
@@ -123,7 +125,7 @@ def probe_memory(
         }
         print(
             f"[MEM] scope={scope} iter={iter_idx} phase={phase} "
-            f"rss={rss_gb:.2f} GB vms={vms_gb:.2f} GB"
+            f"rss={format_gib(f'{rss_gb:.2f}')} vms={format_gib(f'{vms_gb:.2f}')}"
         )
 
     if workspace:

@@ -101,7 +101,7 @@ production through `run_production_preflight`
 
 | kwarg | Default | Meaning |
 |---|---|---|
-| `vram_budget_gb` | `None` | operator soft cap. `None` means *no operator ceiling*, never *unset*: the cap then comes from the hardware context's `usable_cap_gb`. An operator budget may only LOWER the 80 % physical ceiling, never raise it. |
+| `vram_budget_gb` | `None` | operator soft cap in GiB (the public `*_gb` key is retained). `None` means *no operator ceiling*, never *unset*: the cap then comes from the hardware context's `usable_cap_gb`. An operator budget may only LOWER the 80 % physical ceiling, never raise it. |
 | `hardware_context` | `None` | resolved `HardwareContext`. When absent the wrapper falls back to `core.hardware_context.discover()`, so the cap is physically correct but the on-disk manifest is not consulted. |
 | `model_io_contract` | `None` | the **run-bound** normalized `ModelIOContract` (Step 05b). When supplied, the probe's float target is realized from it through `agent/skills/model_io_probe_skill` at the candidate's real batch and segmentation size, instead of from a `[B, 256, T]` literal. |
 | `probe_input_sample` / `probe_target_sample` | `None` | a paired task-valid training batch materialized by the isolated worker through the composed run's existing `TaskDataPath.training_dataset` contract. Both must be supplied together. The wrapper applies the same declared input and objective target dtypes as training before probing. |

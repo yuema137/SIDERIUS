@@ -1671,7 +1671,7 @@ class TestVramBudgetGate:
         assert len(vram_calls) == 2
         # First round runs as trial → trial vram budget.
         assert vram_calls[0]["vram_budget_gb"] == 6.0
-        assert "(mode=trial, budget=6.0 GB)" in capsys.readouterr().out
+        assert "(mode=trial, budget=6.0 GiB)" in capsys.readouterr().out
 
     def test_formal_mode_round_picks_formal_vram_budget(self, tmp_path, capsys):
         """plan.is_trial=False (default) → evaluate_vram_skill receives the
@@ -1690,7 +1690,7 @@ class TestVramBudgetGate:
         vram_calls = [p for s, p in skill_calls if s == "evaluate_vram_skill"]
         assert len(vram_calls) == 1
         assert vram_calls[0]["vram_budget_gb"] == 24.0
-        assert "(mode=formal, budget=24.0 GB)" in capsys.readouterr().out
+        assert "(mode=formal, budget=24.0 GiB)" in capsys.readouterr().out
 
     def test_none_budget_passes_none_to_skill(self, tmp_path, capsys):
         """No operator ceiling still runs the skill with None, not a free-memory policy."""

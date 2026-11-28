@@ -143,6 +143,8 @@ class TestVramAndMeasuredFailures:
             _est("static_uncalibrated", expected=None), BUDGET, _mode(), capacity_check=check
         )
         assert d.kind == "REJECT"
+        # No demonstrated binary producer for CapacityCheck: keep its public GB vocabulary.
+        assert "40.00 GB > available 16.00 GB" in d.reasons[0]
 
     def test_llm_authored_capacity_numbers_are_advisory_only(self):
         check = CapacityCheck(required_gb=40.0, available_gb=16.0, realized=False)
@@ -171,11 +173,16 @@ class TestVramAndMeasuredFailures:
         est = _est("bounded_live_probe", expected=None, peak_vram=20.0)
         d = POLICY.decide(est, BUDGET, _mode())
         assert d.kind == "REJECT"
+        assert d.reasons == ("measured peak VRAM 20.00 GiB exceeds budget 16.00 GiB",)
 
     def test_projected_vram_violation_from_prior_is_advisory(self):
         est = _est("static_uncalibrated", expected=None, peak_vram=20.0)
         d = POLICY.decide(est, BUDGET, _mode())
         assert d.kind == "ADVISORY"
+        assert d.reasons == (
+            "projected peak VRAM 20.00 GiB exceeds budget 16.00 GiB "
+            "(non-blocking provenance — advisory)",
+        )
 
 
 # ---------------------------------------------------------------------------

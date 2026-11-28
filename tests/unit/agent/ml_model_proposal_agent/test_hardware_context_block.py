@@ -46,7 +46,7 @@ def _make_ctx(
 class TestBudgetRegime:
     """Operator budget is below the 80% physical floor -> BUDGET regime.
 
-    32 GB * 0.80 = 25.6 GB usable cap. A 20 GB budget is below the cap,
+    32 GiB * 0.80 = 25.6 GiB usable cap. A 20 GiB budget is below the cap,
     so the operator's budget is the binding ceiling.
     """
 
@@ -59,14 +59,14 @@ class TestBudgetRegime:
     def test_budget_regime_reports_operator_budget_as_effective_cap(self):
         ctx = _make_ctx()
         block = _render_hardware_context_block(ctx, vram_budget_gb=20.0)
-        assert "Operator budget:   20.00 GB" in block
-        assert "Effective cap:     20.00 GB" in block
+        assert "Operator budget:   20.00 GiB" in block
+        assert "Effective cap:     20.00 GiB" in block
 
     def test_budget_regime_still_shows_physical_facts(self):
         ctx = _make_ctx()
         block = _render_hardware_context_block(ctx, vram_budget_gb=20.0)
-        assert "Total VRAM:        32.00 GB" in block
-        assert "Usable cap (80%):  25.60 GB" in block
+        assert "Total VRAM:        32.00 GiB" in block
+        assert "Usable cap (80%):  25.60 GiB" in block
         assert "Device:            stub-cuda-device" in block
         assert "Host:              test-host" in block
 
@@ -96,8 +96,8 @@ class TestPhysicalRegime:
     def test_physical_regime_cap_reported_in_regime_line(self):
         ctx = _make_ctx()
         block = _render_hardware_context_block(ctx, vram_budget_gb=None)
-        # Regime line embeds effective cap = usable_cap = 25.60 GB
-        assert "cap = 25.60 GB" in block
+        # Regime line embeds effective cap = usable_cap = 25.60 GiB
+        assert "cap = 25.60 GiB" in block
 
     def test_physical_regime_suppresses_operator_budget_lines(self):
         """When no budget is set, the Operator/Effective lines are omitted
@@ -111,7 +111,7 @@ class TestPhysicalRegime:
 class TestPhysicalVetoRegime:
     """Operator budget > 80% physical safety floor -> PHYSICAL VETO.
 
-    Smaller GPU: 8 GB total -> 6.4 GB usable cap. A 20 GB budget is
+    Smaller GPU: 8 GiB total -> 6.4 GiB usable cap. A 20 GiB budget is
     above the cap, so the physical cap wins and the operator's ceiling
     is ignored.
     """
@@ -126,9 +126,9 @@ class TestPhysicalVetoRegime:
     def test_physical_veto_effective_cap_is_usable_cap_not_budget(self):
         ctx = _make_ctx(total_memory_bytes=8 * 1024**3)
         block = _render_hardware_context_block(ctx, vram_budget_gb=20.0)
-        # usable_cap = 0.80 * 8 = 6.40 GB -> effective_cap shows this, not 20.
-        assert "Effective cap:     6.40 GB" in block
-        assert "Operator budget:   20.00 GB" in block  # still surfaced
+        # usable_cap = 0.80 * 8 = 6.40 GiB -> effective_cap shows this, not 20.
+        assert "Effective cap:     6.40 GiB" in block
+        assert "Operator budget:   20.00 GiB" in block  # still surfaced
 
 
 # ---------------------------------------------------------------------------
