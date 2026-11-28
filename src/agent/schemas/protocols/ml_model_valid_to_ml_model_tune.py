@@ -280,8 +280,8 @@ def local_validated_model(
         evaluate_vram_skill gate (Phase K two-budget split). Each budget
         defaults to None; the per-round gate picks the one matching
         plan.is_trial. When the chosen budget is None the skill still runs
-        but falls back to the defensive free×0.8 behaviour (no operator
-        ceiling). **No `proposal.vram_risk` surfacing in Phase K** — the
+        with no operator ceiling; normal preflight hardware-cap policy applies.
+        **No `proposal.vram_risk` surfacing in Phase K** — the
         proposer-side gate is deferred per §10.17. Resource info reaches
         the planner via the prompt block only (single-channel rule, §10.3).
         See docs/resource_estimator_implement.md §10.9.

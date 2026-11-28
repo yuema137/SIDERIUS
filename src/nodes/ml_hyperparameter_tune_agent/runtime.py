@@ -83,9 +83,10 @@ def _vram_skip_memory_extra(resource_check: dict, chosen_vram_budget: float | No
 
     Phase K — surface the same two VRAM fields the success record
     carries, so the planner sees the same shape regardless of pass/fail.
-    Omitted when the gate is disabled (`chosen_vram_budget is None`),
-    mirroring §J.3 for time. Mode is inferred from `time_mode` on records
-    where the time gate also ran — there is no separate `vram_mode`.
+    These optional fields are omitted when no operator ceiling was supplied
+    (`chosen_vram_budget is None`); VRAM preflight still runs. Mode is inferred
+    from `time_mode` on records where the time gate also ran — there is no
+    separate `vram_mode`.
     See docs/resource_estimator_implement.md §10.4 / §10.8.
 
     K.2.5-8 — the soft-fallback flag is independent of the budget being
