@@ -28,7 +28,11 @@ from .models import (
     ReusablePreparationExpectation,
     SpawnFailure,
 )
-from .native_chain import NATIVE_CHAIN_ADMISSION_REFUSAL, review_native_chain_operation
+from .native_chain import (
+    NATIVE_CHAIN_ADMISSION_REFUSAL,
+    captured_launch_environment,
+    review_native_chain_operation,
+)
 from .native_chain_models import NativeChainAdmission
 from .native_resume import review_native_chain_resume
 from .native_resume_models import NativeResumeAdmission
@@ -228,7 +232,12 @@ def _admit_new(
     )
     if loop_names is not None:
         names = loop_names
-    env = environment(_without(names, deferred), launch_environment)
+    if submission.kind == "native_chain":
+        env = captured_launch_environment(submission.request, launch_environment)
+    elif resume_admission is not None:
+        env = captured_launch_environment(resume_admission.root_request, launch_environment)
+    else:
+        env = environment(_without(names, deferred), launch_environment)
     return _claim_and_spawn(
         root,
         config,

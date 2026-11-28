@@ -270,3 +270,21 @@ SIDERIUS_TEST_WORKSPACE_SANDBOX=1 .venv/bin/python -m pytest -q \
     tests/unit/tools/workspace_sandbox \
     tests/integration/tools/test_workspace_sandbox.py
 ```
+
+### Reviewed CUDA visibility
+
+A native-chain capture records `CUDA_VISIBLE_DEVICES` when it reviews the launch.
+Detached launch and resume restore that recorded value before starting the native
+child, even when the launching shell has a different value. An empty value (`""`)
+hides all CUDA devices; `null` means the variable was unset. A value such as
+`"0,2"` or a GPU UUID keeps that exact selection. Mounting GPU device nodes does
+not replace this selection. The native hardware identity check still verifies
+what the child can actually see.
+
+The sandbox profile represents this instruction as
+`"cuda_visibility": {"cuda_visible_devices": ""}`. Omitting `cuda_visibility`
+keeps the normal `environment_names` rules. A present object with
+`"cuda_visible_devices": null` removes the variable from the child environment.
+Other declared environment variables still require nonempty values. Captures
+that did not record a selector retain the previous environment-name behavior;
+they do not acquire an invented CPU-only setting.

@@ -1589,3 +1589,15 @@ names the directory exactly as found; it does not attach a normalized UUID that
 would link to a different path. Cancel uses `terminal` for both loop and non-loop
 verified dead operations (`operation_failed`); unresolved writer sessions remain
 `not_running`. Neither case records a cancellation intent.
+
+### Native-chain reviewed CUDA selector transport
+
+Fresh native-chain and native-chain-resume operations derive the child's CUDA
+selector from the original digest-pinned capture, not from a later launcher
+shell. The [native-chain visibility contract](../native_chain/native-chain-contract.md#captured-cuda-visibility-in-detached-execution)
+owns null, empty, exact-selector and missing-provenance behavior. The detached
+wrapper and the final sandbox both apply that typed binding. This special case
+owns only `CUDA_VISIBLE_DEVICES`; ordinary candidate/host-ledger placement and
+nonempty credential requirements are unchanged. Native hardware identity refusal
+remains authoritative. No operation/capture serialization version or saved
+admission identity is changed.

@@ -194,3 +194,32 @@ def test_token_fixture_dataset_and_codec_match_declared_model_contract(tmp_path,
     assert metric._compute(None, evaluation_payload=payload, task_scope=scope)[0] == 1.0
     payload[0][0] = (payload[0][0] + 1) % 256
     assert metric._compute(None, evaluation_payload=payload, task_scope=scope)[0] < 1.0
+
+
+@pytest.mark.parametrize(
+    "changed", ["device_available", "active_device_uuid", "total_memory_bytes"]
+)
+def test_visibility_transport_does_not_relax_reviewed_hardware(context, monkeypatch, changed):
+    """Restoring the selector must never substitute for verifying actual hardware."""
+    from workflows.reviewed_launch_binding import stable_hardware
+
+    hardware = SimpleNamespace(
+        device_available=False, active_device_uuid=None, total_memory_bytes=0
+    )
+    runtime = SimpleNamespace(
+        hardware=hardware,
+        installed_backend="cuda",
+        runtime_version="fixture",
+        implemented_accounting_adapter=True,
+    )
+    expected = stable_hardware(runtime)
+    setattr(
+        hardware,
+        changed,
+        {"device_available": True, "active_device_uuid": "GPU-other", "total_memory_bytes": 1024}[
+            changed
+        ],
+    )
+    monkeypatch.setattr("core.hardware_context.inspect_gpu_runtime", lambda: runtime)
+    with pytest.raises(NativeChainCaptureRefusal, match="hardware_identity_changed"):
+        context.model_copy(update={"hardware": expected}).resolve_watchdog(SimpleNamespace())

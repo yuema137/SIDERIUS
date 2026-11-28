@@ -14,6 +14,7 @@ from core.layout import checkout_root, package_root
 from core.native_writer.models import WriterRefusal
 from core.native_writer.state import WriterState, state_directory
 from core.runtime_control.process_visibility import PROCESS_VISIBILITY_ENV
+from tools.workspace_sandbox.visibility import CudaVisibility
 
 # These are Linux runtime locations, not scientific or hardware policy.
 SYSTEM_DIRECTORIES = tuple(Path(p) for p in ("/usr", "/bin", "/sbin", "/lib", "/lib64"))
@@ -79,6 +80,9 @@ class SandboxProfile(BaseModel):
     network: bool
     devices: tuple[Path, ...] = ()
     environment_names: tuple[str, ...] = ()
+    cuda_visibility: CudaVisibility | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     timeout_seconds: float = Field(gt=0, allow_inf_nan=False)
 
     @field_validator("workspace")

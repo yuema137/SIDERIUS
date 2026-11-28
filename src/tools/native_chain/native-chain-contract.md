@@ -115,3 +115,42 @@ Legacy manifests expose separate false verification flags, never invented trust.
 The observer's two concrete policies preserve historical terminal comparison;
 version defaults and operation read/write behavior belong to the
 [candidate operation contract](../candidate_operations/candidate-operations-contract.md#captured-native-chain-operation).
+
+## Captured CUDA visibility in detached execution
+
+The existing `environment.gpu_runtime.hardware.cuda_visible_devices` observation
+is the selector source for detached native launch and append continuation.
+`candidate_operations.native_chain.captured_visibility` reads the digest-pinned
+capture directly and distinguishes recorded JSON null (authoritative unset),
+recorded empty string (hide all CUDA devices), and any recorded nonempty selector
+(exact bytes). The normal native-capture/v1 producer has serialized this field
+since its introduction. A capture omitting this optional provenance field keeps
+legacy environment-name transport (`CudaVisibility` absent); missing evidence is
+not converted to an explicit empty or authoritative unset instruction. The
+capture schema, JSON bytes and archive files are not rewritten.
+
+`captured_launch_environment` transports only this recorded selector through the
+detached wrapper; the shared `sandbox_profile` reconstructs it again before fresh
+or resumed sandbox execution. `SandboxProfile.cuda_visibility` is optional and
+omitted when absent. Its present typed object owns only `CUDA_VISIBLE_DEVICES`,
+including overriding that particular `environment_names` entry. All other
+required environment names retain their nonempty rules. NUL-containing selectors
+are refused before spawning. No ambient environment fallback or device-number
+inference is added. CUDA visibility does not grant a device mount.
+
+Foreground captured shell entry continues to use the caller's environment.
+`LaunchExpectations.resolve_watchdog` still compares actual runtime hardware
+with the captured projection and raises `hardware_identity_changed` on mismatch;
+transport is not approval or a substitute for that check. Preparation and task
+composition checks remain their offline no-device policies. Host-ledger candidate
+GPU placement retains its existing selector owner and is not changed here.
+
+Regression owners: `candidate_operations/test_native_visibility.py` covers the
+two environment filters, real subprocess receipt of unset/empty/subset/UUID,
+unchanged credential rules and unrecorded legacy evidence.
+`native_chain/test_binding.py` retains discriminating changed hardware refusal.
+The captured/detached/resumed integration witnesses explicitly capture a CPU
+view and inspect native hardware artifacts; detached launch and continuation run
+with the launcher's selector unset. They use pseudo LLM/training, not provider
+calls or scientific CUDA kernels. Real execution additionally requires a clean
+supported Git installation (no object alternates) and functioning bubblewrap.
