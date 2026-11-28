@@ -201,6 +201,22 @@ def test_the_imported_setup_is_admitted_by_a_cpu_only_run_review(
     assert review.read_only == (str(root / "tasks" / "quickstart"),)
 
 
+def test_fetch_data_refuses_a_group_writable_workspace_root(bundle, workspace):
+    """The root wrapper, distinct from child ensure_owned_directory, refuses before writes."""
+    root, config = workspace
+    original = config.read_bytes()
+    root.chmod(0o770)
+    try:
+        result = _fetch(bundle, root)
+    finally:
+        root.chmod(0o700)
+    assert result.returncode == 2
+    assert f"{root} must be owned by you and not writable by group or others" in result.stderr
+    assert "fetch_data refused:" in result.stderr and "chmod" not in result.stderr
+    assert not (root / "data" / "quickstart").exists()
+    assert config.read_bytes() == original
+
+
 def test_fetch_data_refuses_a_group_writable_data_folder(bundle, workspace):
     """Defect: the data writer puts task data where another user could replace it.
 

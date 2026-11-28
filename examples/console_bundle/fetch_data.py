@@ -109,8 +109,10 @@ def _render_verified_shards(bundle: VerifiedBundle) -> dict[str, bytes]:
 
 
 def _refuse_unsafe(descriptor: int, label: str) -> None:
+    from tools.candidate_console.workspace import directory_ownership_issue
+
     metadata = os.fstat(descriptor)
-    if metadata.st_uid != os.getuid() or stat.S_IMODE(metadata.st_mode) & 0o022:
+    if directory_ownership_issue(metadata) is not None:
         raise FetchRefused(f"{label} must be owned by you and not writable by group or others")
 
 

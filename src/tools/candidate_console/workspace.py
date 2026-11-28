@@ -21,6 +21,7 @@ import shlex
 import stat
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Literal
 
 from pydantic import ValidationError
 
@@ -209,13 +210,20 @@ def resolve_console(payload: bytes, *, settings: GlobalSettings | None = None) -
 # No-follow directory walking ----------------------------------------------------------
 
 
+def directory_ownership_issue(
+    metadata: os.stat_result,
+) -> Literal["foreign_owner", "shared_write"] | None:
+    """Classify directory ownership/mode facts; callers retain type and FD checks."""
+    if metadata.st_uid != os.getuid():
+        return "foreign_owner"
+    if stat.S_IMODE(metadata.st_mode) & 0o022:
+        return "shared_write"
+    return None
+
+
 def _owned(descriptor: int) -> bool:
     metadata = os.fstat(descriptor)
-    return (
-        stat.S_ISDIR(metadata.st_mode)
-        and metadata.st_uid == os.getuid()
-        and not stat.S_IMODE(metadata.st_mode) & 0o022
-    )
+    return stat.S_ISDIR(metadata.st_mode) and directory_ownership_issue(metadata) is None
 
 
 @contextlib.contextmanager
@@ -247,7 +255,7 @@ def _status(directory: int, name: str, *, owned: bool = True) -> WorkspaceStatus
         return "symlink"
     if not stat.S_ISDIR(metadata.st_mode):
         return "not_directory"
-    if owned and (metadata.st_uid != os.getuid() or stat.S_IMODE(metadata.st_mode) & 0o022):
+    if owned and directory_ownership_issue(metadata) is not None:
         return "not_owner"
     return "present"
 
@@ -270,12 +278,13 @@ def ensure_owned_directory(
     if created:
         os.fchmod(child, 0o700)
     metadata = os.fstat(child)
-    if metadata.st_uid != os.getuid():
+    issue = directory_ownership_issue(metadata)
+    if issue == "foreign_owner":
         os.close(child)
         raise WorkspaceRefused(
             f"{label} is owned by uid {metadata.st_uid}, not you; choose a folder you own"
         )
-    if stat.S_IMODE(metadata.st_mode) & 0o022:
+    if issue == "shared_write":
         os.close(child)
         message = f"{label} must not have group/other write permissions"
         if remedy is not None and remedy.is_absolute():
@@ -453,12 +462,13 @@ def _require_private_parent(directory: int, base: Path) -> None:
         "where you have write access: "
         f"mkdir -m 700 {private}; then use --workspace {private}"
     )
-    if metadata.st_uid != os.getuid():
+    issue = directory_ownership_issue(metadata)
+    if issue == "foreign_owner":
         raise WorkspaceRefused(
             f"workspace parent {base} is owned by uid {metadata.st_uid}, not you; "
             f"{recovery}; otherwise choose a folder you own"
         )
-    if stat.S_IMODE(metadata.st_mode) & 0o022:
+    if issue == "shared_write":
         raise WorkspaceRefused(
             f"workspace parent {base} must not be writable by group or others; "
             f"for a private parent, use: chmod 700 {shlex.quote(str(base))}; "
