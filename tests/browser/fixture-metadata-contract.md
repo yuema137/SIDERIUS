@@ -20,10 +20,29 @@ HTTP readiness probe; existing harness readiness checks remain responsible.
 
 On success or failure, remove reader/process listeners and clear its timer. Keep
 stdout draining so later logs cannot block the server. The caller owns process
-termination and stderr diagnostics. Transport errors do not echo payloads because
-metadata may contain fixture authentication tokens.
+termination and lifetime stderr logging. While waiting, the reader retains the
+latest 4096 decoded Unicode codepoints of piped stderr and appends that tail to
+startup errors without changing their existing prefixes. This is a diagnostic
+retention limit, not a fixture-result or scientific-data bound. No stderr means
+no suffix; successful metadata objects are unchanged.
+
+A local UTF-8 decoder preserves characters split across chunks; truncation never
+splits a complete codepoint. The reader does not change the stream's encoding,
+and removes only its own stderr listener on every terminal path. Existing caller
+listeners keep their original chunks and ownership. A missing stderr pipe is
+supported. Only complete decoded characters received while waiting are included:
+an unfinished trailing UTF-8 prefix is omitted, and later stderr cannot change a
+settled error. EOF rejection does not wait for stderr drain/close, so a complete
+traceback is not promised. The startup deadline is unchanged. Transport errors
+do not echo stdout or metadata payloads because they may contain fixture tokens.
 
 Validation: fixture_metadata_test.mjs exercises noisy stdout, an unmarked JSON
 decoy, a chunked CRLF record, malformed JSON, non-object JSON, EOF, timeout, spawn
-failure, listener cleanup and the Python emitter. All migrated witnesses must
-also run against their corresponding emitters; no UI assertions are weakened.
+failure, listener cleanup and the Python emitter. It also checks real Node/Python
+stderr receipt before controlled EOF/malformed-marker failures, a prebuffered
+timeout, bounded split-Unicode tails, partial UTF-8, late/absent stderr and caller
+listener ownership. Readiness observations do not consume the buffered bytes;
+the test installs both readers before resuming the pipe. Test children have
+bounded owned termination/reaping. These focused checks require no browser.
+The existing migrated caller/emitter witnesses remain responsible for their UI
+flows; no UI assertion or readiness check is weakened by this diagnostic change.
