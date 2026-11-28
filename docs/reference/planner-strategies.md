@@ -81,7 +81,27 @@ assembly hash is deliberately conservative: some neighboring rendering edits
 can require a new workspace even when a particular prompt would be unchanged.
 The assembly hash covers `llm_bridge.py`, `llm_settings.py`, `prompts.py`, the
 provider loader, the `llm_transport` package, `timing_attribution.py`, and the
-tuner prompt-template directory. The appended planner preamble also binds
+tuner prompt-template directory. Planner body rendering also binds
+`prompt_templates/numeric.py` for numeric evidence/budget presentation and
+`prompt_templates/proposal/__init__.py` for the selected
+`render_custom_loss_inventory` / `_render_loss_metadata` path. The entire latter
+module is hashed conservatively: an edit to another proposal function in that
+same file also changes planner assembly identity. Its unrelated package imports,
+including native-training rendering, are not recursively added by this binding.
+No numeric formatting, inventory eligibility or prompt text changes accompany
+these source-coverage additions.
+
+`tests/unit/agent/test_planner_body_source_coverage.py` derives these selected
+body roots from the native budget formatter call chain and the local import/call
+in `LLMBridge.plan`. It requires their runtime function source owners and
+referenced first-party function globals/nonlocals in the actual digest payload,
+unwrapping decorators. This detects extraction into an unhashed named function;
+it does not recurse classes/input-model properties, module-attribute calls or
+arbitrary dynamic dispatch. Provider-free request tests cover absent and precise
+budgets plus absent, empty, unavailable and populated resolved inventories.
+The renderer consumes the supplied inventory without re-reading its registry.
+
+The appended planner preamble also binds
 `prompt_templates/constraints.py`, `prompt_templates/evaluation.py`,
 `prompt_rendering.py`, `schemas/constraint_disclosure.py`, `evaluation_context.py`
 and these direct evaluation interface owners: `evaluation_component_rendering.py`,
@@ -117,7 +137,7 @@ comparison refuses the missing-versus-present identity without modifying the
 old lock. A changed provider digest or shared assembly digest likewise refuses
 resume. No implicit lock upgrade is performed.
 
-Adding the previously omitted appended-preamble sources intentionally changes
+Adding previously omitted rendering sources intentionally changes
 `assembly_sha256` once, while native `content_sha256`, prompt text, legal
 configuration and serialization remain unchanged. Both native and installed
 strategies receive the new shared assembly identity. Reusing the previous

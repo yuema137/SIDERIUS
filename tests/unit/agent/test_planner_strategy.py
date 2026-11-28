@@ -175,9 +175,11 @@ def test_changed_transport_owner_refuses_preflight_identity_before_request(monke
         "../execute_tools/evaluation_spec.py",
         "../execute_tools/evaluation_validation.py",
         "../execute_tools/metric_order.py",
+        "prompt_templates/numeric.py",
+        "prompt_templates/proposal/__init__.py",
     ],
 )
-def test_preamble_source_change_refuses_pinned_planner_replay_and_resume(
+def test_render_source_change_refuses_pinned_planner_replay_and_resume(
     tmp_path, monkeypatch, relative, selection
 ):
     """Real source drift must stop native/installed pinned calls before generate."""
@@ -308,11 +310,15 @@ def test_conditional_provider_system_text_reaches_final_request(monkeypatch):
 # and their direct first-party interface owners are now hashed. Prompt text and
 # native content_sha256 are unchanged; old expected identities and workspace
 # planner pins refuse the new assembly (previous assembly 8fa5dc47...).
+# Deliberately moved by #1627: numeric and selected custom-loss inventory
+# renderer source owners now participate. Whole proposal-module hashing is
+# conservative; its other edits also invalidate planner pins. Native content
+# and legal request bytes are unchanged (previous assembly d23a83a0...).
 NATIVE_PLANNER_IDENTITY_PIN = {
     "name": "native-timing-v1",
     "version": "1",
     "content_sha256": "6dc83ad5cbb0f4d51adf68bdbee08cb574de1c7a17fa9463663edd53415e12ad",
-    "assembly_sha256": "d23a83a0b748bac1d1ba223d2ad86db30e5600b0be83302d097c8a4521f6d18f",
+    "assembly_sha256": "259e5513ed7332f1132fcd9d5003f29ee5eb3417888e347c97782a33bf662c42",
 }
 
 
