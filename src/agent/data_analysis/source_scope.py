@@ -7,6 +7,7 @@ from agent.schemas.data_analysis.source_directive import (
     resolve_source_prompt,
     source_prompt_identity,
 )
+from core.record_encoding import model_record_value
 
 __all__ = ("apply_source_prompt", "resolve_source_prompt", "source_prompt_identity")
 
@@ -24,6 +25,4 @@ def apply_source_prompt(inp: DataAnalysisInput, prompt: str | None) -> DataAnaly
         available_assets=inp.available_assets,
         access_policy=inp.access_policy,
     )
-    return DataAnalysisInput.model_validate(
-        {**inp.model_dump(mode="json"), "source_scope": scope.model_dump(mode="json")}
-    )
+    return DataAnalysisInput.model_validate({**model_record_value(inp), "source_scope": scope})
