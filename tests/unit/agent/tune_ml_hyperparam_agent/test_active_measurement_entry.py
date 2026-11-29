@@ -103,7 +103,13 @@ def test_formal_tuner_entry_consumes_unavailable_measurement_before_training(tmp
     assert sandbox.training_kwargs == [], "measurement refusal was ignored before training"
     assert not any(
         call[0]
-        in {"execute_training", "execute_inference", "execute_scoring", "evaluate_metric", "score_vector"}
+        in {
+            "execute_training",
+            "execute_inference",
+            "execute_scoring",
+            "evaluate_metric",
+            "score_vector",
+        }
         for call in sandbox.calls
     ), "a refused measurement reached a downstream scientific effect"
     assert output.completed_rounds == 0 and output.best_denoising_score is None
