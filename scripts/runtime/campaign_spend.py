@@ -167,7 +167,12 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="provenance only, recorded in --json output; selects nothing",
     )
-    parser.add_argument("--cost-per-mtok", type=_rate_argument, default=DEFAULT_COST_PER_MTOK_USD)
+    parser.add_argument(
+        "--cost-per-mtok",
+        type=_rate_argument,
+        default=DEFAULT_COST_PER_MTOK_USD,
+        help=f"Finite, nonnegative USD per 1M tokens (default {DEFAULT_COST_PER_MTOK_USD}).",
+    )
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
 

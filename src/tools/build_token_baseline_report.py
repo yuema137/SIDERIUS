@@ -658,13 +658,13 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--rate-prompt",
         type=_rate_argument,
         default=DEFAULT_RATE_PROMPT,
-        help=f"USD per 1M prompt tokens (default {DEFAULT_RATE_PROMPT}).",
+        help=f"Finite, nonnegative USD per 1M prompt tokens (default {DEFAULT_RATE_PROMPT}).",
     )
     p.add_argument(
         "--rate-completion",
         type=_rate_argument,
         default=DEFAULT_RATE_COMPLETION,
-        help=f"USD per 1M completion tokens (default {DEFAULT_RATE_COMPLETION}).",
+        help=f"Finite, nonnegative USD per 1M completion tokens (default {DEFAULT_RATE_COMPLETION}).",
     )
     p.add_argument(
         "--bloat-usd-threshold",
