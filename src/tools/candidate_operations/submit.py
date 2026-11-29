@@ -340,16 +340,11 @@ def request_loop_stop(config: OperationStoreConfig, operation_id: UUID) -> LoopS
     config = validate_config(config)
     with locked_store(config, create=False):
         record = load_record(config, operation_id)
-        from .loop_resume import review_end_locked, root_inputs
+        from .loop_resume import claimed_inputs, review_end_locked
 
-        try:
-            root_record, _, initial = root_inputs(record)
-            assert root_record.submission.kind == "candidate"
-            control = native_directory(root_record.submission)
-        except FileNotFoundError as error:
-            raise OperationFailure(
-                "not_ready", "candidate worker has not claimed its workspace"
-            ) from error
+        root_record, _, initial = claimed_inputs(record)
+        assert root_record.submission.kind == "candidate"
+        control = native_directory(root_record.submission)
         marker = LoopStop(run_id=initial.run_id, declaration_digest=initial.declaration_digest)
         path = control / "stop.json"
         if path.exists():
