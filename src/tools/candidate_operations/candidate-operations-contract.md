@@ -683,6 +683,13 @@ entering native invocation produces `pre_dispatch_failure` completion and
 `operation_failed`. Any unclassified exception after entering native invocation
 produces unknown completion; an exception does not prove no provider work occurred.
 Completion contains outcome/reference digest, not a duplicated native receipt.
+`models.ProducedCompletionReason` owns the current framework producer vocabulary;
+the child uses its typed stage and producers pass explicit member `.value` strings.
+The persisted `Completion.reason` remains an open `str`: unknown historical codes
+remain readable without normalization or rewriting. Member and stage typing do
+not restrict every future direct `Completion(reason=...)` call. Snapshot reasons
+also include observation/recovery codes outside this vocabulary; unknown codes
+gain no additional no-child, release or resume authority.
 A valid native final receipt remains authoritative even if the wrapper died before
 completion publication. If completion names a receipt digest and bytes change or
 vanish, the reader returns unknown integrity failure. Corrupt request records

@@ -1,5 +1,6 @@
 """Typed local operation records; native requests and receipts retain their owners."""
 
+from enum import StrEnum
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -284,6 +285,26 @@ class HostPlacementEvidence(PreviewModel):
     placement: Placement
     process: ProcessIdentity
     sandbox: ProcessIdentity | None = None
+
+
+class ProducedCompletionReason(StrEnum):
+    """Current framework producer codes; persisted Completion.reason stays open."""
+
+    RUNTIME_BINDING_FAILED = "runtime_binding_failed"
+    HOST_QUEUE_FAILED = "host_queue_failed"
+    CANCELLED_WHILE_QUEUED = "cancelled_while_queued"
+    HOST_RESERVATION_UNCONFIRMED = "host_reservation_unconfirmed"
+    HOST_RESERVATION_BUSY = "host_reservation_busy"
+    REUSABLE_PREPARATION_FAILED = "reusable_preparation_failed"
+    RUN_SEED_MISSING = "run_seed_missing"
+    NATIVE_TERMINAL = "native_terminal"
+    NATIVE_OUTCOME_UNRESOLVED = "native_outcome_unresolved"
+    NATIVE_CHAIN_ADMISSION_FAILED = "native_chain_admission_failed"
+    NATIVE_CHAIN_SUPERVISION_UNRESOLVED = "native_chain_supervision_unresolved"
+    NATIVE_CHAIN_TERMINAL = "native_chain_terminal"
+    NATIVE_RESUME_SPAWN_FAILED = "native_resume_spawn_failed"
+    NATIVE_RESUME_ADMISSION_FAILED = "native_resume_admission_failed"
+    NATIVE_RESUME_SUPERVISION_UNRESOLVED = "native_resume_supervision_unresolved"
 
 
 class Completion(PreviewModel):

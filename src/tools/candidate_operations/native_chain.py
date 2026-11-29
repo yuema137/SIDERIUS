@@ -22,7 +22,13 @@ from tools.workspace_sandbox.runner import (
 from tools.workspace_sandbox.visibility import CudaVisibility
 
 from .files import JSON_LIMIT, canonical, directory, encode, overlap, publish, read_model
-from .models import Completion, OperationFailure, OperationRecord, OperationStoreConfig
+from .models import (
+    Completion,
+    OperationFailure,
+    OperationRecord,
+    OperationStoreConfig,
+    ProducedCompletionReason,
+)
 from .native_chain_models import (
     NativeChainAdmission,
     NativeChainFence,
@@ -315,9 +321,9 @@ def execute_native_chain(record: OperationRecord, path: Path) -> Completion:
             operation_id=record.submission.request_id,
             request_digest=record.request_digest,
             outcome="unknown" if entered else "pre_dispatch_failure",
-            reason="native_chain_supervision_unresolved"
+            reason=ProducedCompletionReason.NATIVE_CHAIN_SUPERVISION_UNRESOLVED.value
             if entered
-            else "native_chain_admission_failed",
+            else ProducedCompletionReason.NATIVE_CHAIN_ADMISSION_FAILED.value,
         )
 
 
@@ -343,5 +349,5 @@ def publish_chain_terminal(
         request_digest=record.request_digest,
         outcome="native_chain",
         terminal_digest=hashlib.sha256(payload).hexdigest(),
-        reason="native_chain_terminal",
+        reason=ProducedCompletionReason.NATIVE_CHAIN_TERMINAL.value,
     )
