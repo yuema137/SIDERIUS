@@ -16,6 +16,8 @@ generic launcher inputs; no task semantics are read here.
 Issue1512 adds a generic BooleanOptionalAction companion: both polarities,
 explicit token preservation and one omitted/default posture. Current shell
 forwarding is correct; these are regression witnesses for default-masked loss.
+The scalar companion covers five operational ceilings with nondefault,
+explicit-default and omitted inputs, retaining their typed values and tokens.
 
 The check is semantic, not textual: the child argv printed by ``--dry-run``
 is parsed by the runner's own ``build_parser`` and, for every runner flag the
@@ -221,7 +223,7 @@ def _boolean_actions() -> list[argparse.BooleanOptionalAction]:
     return actions
 
 
-def _boolean_chain_argv(tmp_path: Path, flags: list[str]) -> tuple[list[str], Path]:
+def _minimal_chain_argv(tmp_path: Path, flags: list[str]) -> tuple[list[str], Path]:
     workspace = tmp_path / "workspace"
     return [
         "--mode",
@@ -253,7 +255,7 @@ def test_boolean_polarity_reaches_the_child_command(
     positive, negative = action.option_strings
     assert not positive.startswith("--no-") and negative.startswith("--no-")
     supplied, opposite = (positive, negative) if enabled else (negative, positive)
-    chain_argv, workspace = _boolean_chain_argv(tmp_path, [supplied])
+    chain_argv, workspace = _minimal_chain_argv(tmp_path, [supplied])
     child_argv = _dry_run_child(chain_argv, workspace)
     parser = build_parser()
     child = parser.parse_args(child_argv)
@@ -271,7 +273,7 @@ def test_boolean_polarity_reaches_the_child_command(
 
 def test_omitted_booleans_preserve_runner_defaults(tmp_path: Path) -> None:
     """One omitted posture covers True and None defaults without forcing values."""
-    chain_argv, workspace = _boolean_chain_argv(tmp_path, [])
+    chain_argv, workspace = _minimal_chain_argv(tmp_path, [])
     child_argv = _dry_run_child(chain_argv, workspace)
     parser = build_parser()
     child = parser.parse_args(child_argv)
@@ -280,3 +282,65 @@ def test_omitted_booleans_preserve_runner_defaults(tmp_path: Path) -> None:
         assert not set(action.option_strings).intersection(child_argv)
         assert getattr(direct, action.dest) == action.default
         assert getattr(child, action.dest) == action.default
+
+
+# Operational ceilings only: these legal inputs distinguish forwarding from
+# parser defaults. They are not workload recommendations or task readiness.
+_NUMERIC_CEILING_VALUES = {
+    "validation_max_train_samples": 11,
+    "validation_max_samples": 17,
+    "vram_probe_step_timeout_seconds": 180.125,
+    "vram_preflight_total_timeout_seconds": 900.375,
+    "vram_preflight_host_memory_limit_gb": 2.25,
+}
+_NUMERIC_TIMEOUT_DEFAULTS = {
+    "vram_probe_step_timeout_seconds": 180.0,
+    "vram_preflight_total_timeout_seconds": 900.0,
+}
+
+
+def _numeric_ceiling_actions() -> list[argparse.Action]:
+    actions = [
+        action
+        for action in build_parser()._actions
+        if action.nargs is None
+        and action.choices is None
+        and (
+            (action.type is int and action.dest.startswith("validation_max_"))
+            or (action.type is float and action.dest.startswith(("vram_probe_", "vram_preflight_")))
+        )
+    ]
+    assert {action.dest for action in actions} == set(_NUMERIC_CEILING_VALUES), (
+        "new scalar ceilings need independently reviewed legal witness values"
+    )
+    return actions
+
+
+@pytest.mark.parametrize("posture", ["nondefaults", "explicit_defaults", "omitted"])
+def test_scalar_ceiling_values_and_presence_reach_child(tmp_path: Path, posture: str) -> None:
+    """Typed values catch substitution; presence catches default-masked loss."""
+    supplied = {
+        "nondefaults": _NUMERIC_CEILING_VALUES,
+        "explicit_defaults": _NUMERIC_TIMEOUT_DEFAULTS,
+        "omitted": {},
+    }[posture]
+    flags = [token for dest, value in supplied.items() for token in (f"--{dest}", str(value))]
+    chain_argv, workspace = _minimal_chain_argv(tmp_path, flags)
+    child_argv = _dry_run_child(chain_argv, workspace)
+    parser = build_parser()
+    child = parser.parse_args(child_argv)
+    direct = parser.parse_args(_runner_flags(chain_argv))
+    for action in _numeric_ceiling_actions():
+        dest = action.dest
+        expected = supplied.get(dest, _NUMERIC_TIMEOUT_DEFAULTS.get(dest))
+        # Literal fixture expectations are independent of parser/shell defaults.
+        for parsed in (direct, child):
+            actual = getattr(parsed, dest)
+            assert type(actual) is type(expected), f"{dest}: wrong scalar type"
+            assert actual == expected, f"{dest}: delivered {actual!r}, expected {expected!r}"
+        flag = f"--{dest}"
+        if expected is None:
+            assert action.default is None
+            assert flag not in child_argv
+        else:
+            assert child_argv.count(flag) == 1, f"{flag}: numeric input was lost or duplicated"
