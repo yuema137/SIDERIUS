@@ -150,3 +150,19 @@ matrix covers recovery, sampling exceptions, exhaustion, persistent refusal,
 allowance exhaustion and terminal publication failure, retained measurement and
 checkpoint, and durable sampling/terminal receipts. Existing native execution tests
 exercise the real CPU process supervisor and checkpoint startup handshake.
+
+### Terminal assembly responsibilities
+
+`record_protected_phase` owns live observations, exception boundaries, allowance
+completion, cleanup and durable publication. It merges retained child failure
+stdout/stderr/returncode into the original result before asking the observer for
+protection evidence; an observation exception therefore does not erase those raw
+facts. Unknown result keys and dictionary identity remain intact.
+
+The same module's `_apply_terminal_verdict` applies protection/startup diagnostic
+precedence using frozen receipts, without I/O. `_assemble_terminal_receipt` uses
+the existing attempt receipt owner to append evidence, then selects the filename
+from the cumulative receipt count. Counts do not restart between training and
+inference. The wrapper reads startup evidence before cleanup for the verdict and
+again after cleanup for the appended receipt, then publishes last. Neither helper
+changes admission, measurement, cleanup, filename or write-once policy.

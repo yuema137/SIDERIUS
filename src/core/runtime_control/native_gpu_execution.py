@@ -15,14 +15,23 @@ from core.runtime_control.admission import evaluate_gpu_admission
 from core.runtime_control.gpu_accounting import sample
 from core.runtime_control.gpu_execution_evidence import AttemptGpuExecution, GpuExecutionReceipt
 from core.runtime_control.gpu_observer import GpuPhaseObserver
-from core.runtime_control.gpu_protection import GpuProtectionBinding, TimedGpuObservation
+from core.runtime_control.gpu_protection import (
+    GpuProtectionBinding,
+    GpuProtectionReceipt,
+    TimedGpuObservation,
+)
 from core.runtime_control.inference_measurement_binding import inference_measurement_binding
 from core.runtime_control.inference_startup import (
     InferenceStartup,
+    InferenceStartupReceipt,
     InferenceStartupRequest,
     publish_message,
 )
-from core.runtime_control.observed_subprocess import ProcessControlError, supervise_subprocess
+from core.runtime_control.observed_subprocess import (
+    ProcessControlError,
+    ProcessLifecycle,
+    supervise_subprocess,
+)
 from core.runtime_control.training_measurement_binding import training_measurement_binding
 from core.subprocess_env import subprocess_env
 from core.training_seeds import SeedContext, TrainingSeedPlan
@@ -258,6 +267,56 @@ def _cleanup_attempt(sandbox, phase: str, exp_id: str, model_type: str, run_name
         Path(path).unlink(missing_ok=True)
 
 
+def _apply_terminal_verdict(
+    result: dict[str, Any],
+    protection: GpuProtectionReceipt | None,
+    startup: InferenceStartupReceipt | None,
+) -> None:
+    """Apply protection/startup precedence to the retained native result."""
+    if protection is not None and protection.decision.status == "stop":
+        result["status"] = "aborted_infrastructure"
+        result["message"] = protection.decision.reason
+    if startup is not None and (startup.error is not None or startup.consumed is None):
+        result["status"] = "aborted_infrastructure"
+        # Missing acknowledgement is downstream of an existing protection
+        # stop. A recorded startup error retains its previous precedence.
+        if startup.error is not None or protection is None or protection.decision.status != "stop":
+            result["message"] = startup.error or "inference child did not acknowledge authorization"
+
+
+def _assemble_terminal_receipt(
+    state: AttemptGpuExecution,
+    phase: Literal["training", "inference"],
+    result: dict[str, Any],
+    *,
+    protection: GpuProtectionReceipt | None,
+    lifecycle: ProcessLifecycle | None,
+    startup: InferenceStartupReceipt | None,
+) -> tuple[GpuExecutionReceipt, str]:
+    """Append terminal evidence before selecting its cumulative receipt filename."""
+    receipt = state.receipt(
+        phase,
+        result.get("status", "unavailable"),
+        admission=state.current_admission,
+        protection=protection,
+        lifecycle=lifecycle or state.current_lifecycle,
+        stdout=result.get("stdout"),
+        stderr=result.get("stderr"),
+        watchdog=result.get("watchdog"),
+        detail=result.get("message", ""),
+        startup=startup,
+    )
+    transient = (
+        result.get("status") == "skipped_resource_admission"
+        and state.current_admission is not None
+        and state.current_admission.refusal_kind == "transient_sampling"
+    )
+    filename = (
+        f"{phase}-admission-{len(state.receipts)}.json" if transient else f"{phase}-terminal.json"
+    )
+    return receipt, filename
+
+
 def record_protected_phase(phase: Literal["training", "inference"]):
     """Wrap only the two native phase result boundaries; absent selection is a direct call."""
 
@@ -299,23 +358,9 @@ def record_protected_phase(phase: Literal["training", "inference"]):
             observer = state.current_observer
             protection = observer.protection_receipt() if observer is not None else None
             startup = state.current_startup
-            if protection is not None and protection.decision.status == "stop":
-                result["status"] = "aborted_infrastructure"
-                result["message"] = protection.decision.reason
-            if startup is not None and (
-                startup.receipt.error is not None or startup.receipt.consumed is None
-            ):
-                result["status"] = "aborted_infrastructure"
-                # Missing acknowledgement is downstream of an existing protection
-                # stop. A recorded startup error retains its previous precedence.
-                if (
-                    startup.receipt.error is not None
-                    or protection is None
-                    or protection.decision.status != "stop"
-                ):
-                    result["message"] = (
-                        startup.receipt.error or "inference child did not acknowledge authorization"
-                    )
+            _apply_terminal_verdict(
+                result, protection, startup.receipt if startup is not None else None
+            )
             if result.get("status") not in {"success", "skipped_resource_admission"}:
                 try:
                     _cleanup_attempt(
@@ -330,27 +375,13 @@ def record_protected_phase(phase: Literal["training", "inference"]):
                     result["message"] = (
                         f"{result.get('message', '')}; attempt cleanup failed: {error}"
                     )
-            receipt = state.receipt(
+            receipt, filename = _assemble_terminal_receipt(
+                state,
                 phase,
-                result.get("status", "unavailable"),
-                admission=state.current_admission,
+                result,
                 protection=protection,
-                lifecycle=lifecycle or state.current_lifecycle,
-                stdout=result.get("stdout"),
-                stderr=result.get("stderr"),
-                watchdog=result.get("watchdog"),
-                detail=result.get("message", ""),
+                lifecycle=lifecycle,
                 startup=startup.receipt if startup is not None else None,
-            )
-            transient = (
-                result.get("status") == "skipped_resource_admission"
-                and state.current_admission is not None
-                and state.current_admission.refusal_kind == "transient_sampling"
-            )
-            filename = (
-                f"{phase}-admission-{len(state.receipts)}.json"
-                if transient
-                else f"{phase}-terminal.json"
             )
             return _publish_receipt(sandbox, result, receipt, filename)
 
