@@ -1704,9 +1704,9 @@ the spec conformance pass to gate with the same attribute or `uiSettings.isEnabl
 | Workflow | Exact Python changes (in the save step) | Advanced | gated | Byte-level review of what Save writes |
 | Workflow | Version history SHA-256, record path, whole saved Python | Advanced | gated | Byte-level identity of each version |
 | Workflow | Details (save behavior, concurrent writers) | Developer | gated | Implementation notes |
-| Run | Saved-version state, New run (task, name, Review preparation, Prepare saved source) | Beginner | shown | Prepare the run |
+| Run | Saved-version state, Prepare the saved workflow (task, name, Check inputs, Prepare) | Beginner | shown | Prepare the run |
 | Run | Selected source, inputs and resource limits | Beginner | shown | What will run |
-| Run | Prepared run (open, review, Launch captured run) | Beginner | shown | Start the run |
+| Run | Prepared run (open, Review prepared run, Launch run) | Beginner | shown | Start the run |
 | Run | Captured resources and version | Developer | gated | Raw capture record |
 | Monitor | Recent operations, Status, loop Stop/Pause/Resume, training results | Beginner | shown | Follow a run and read results |
 | Monitor | Activity and logs | Beginner | shown | Explains failures |
