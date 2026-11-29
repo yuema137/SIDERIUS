@@ -1981,13 +1981,13 @@ def run_workflow(
             full_scope=list(range(_run_partitions)),
             source=f"seed/restored output '{_output.run_name}' ({_output.model_type})",
         )
-    # C9d — runtime-control launch guard. Runs BEFORE any LLM call or
-    # trajectory mutation and EXERCISES the lifecycle (shared estimator +
-    # policy, static-cannot-block, measured-can-block, REQUEST_PROBE
-    # resolving through the production entry point, exactly-once probing,
-    # infrastructure failure aborting). A real launch additionally
-    # requires a buildable bounded-probe runner: without one, a formal
-    # decision would have no measured evidence to resolve to.
+    # Before LLM calls or trajectory mutation, exercise the shared policy
+    # and legacy resolver offline: static-advisory/measured-blocking rules,
+    # exactly-once fake probing and infrastructure-abort behavior. These
+    # checks do not establish the active candidate measurement dispatch edge.
+    # Real launches also require the caller-resolved CUDA/task-dataset
+    # capability; this startup prerequisite does not build or measure a
+    # particular candidate. Active phase admission owns that evidence.
     # The capability is RESOLVED BY THE CALLER and threaded in. This module
     # is generic orchestration: it must not know which task's dataset to
     # look for, so it neither imports a task resolver nor names one.

@@ -17,10 +17,13 @@ dataset root and an identity; it does not know which task, which dataset, or
 where that dataset lives. Callers that know the task supply those, and every
 one of them already holds the values:
 
-    the tuner        `data_dir` is a parameter of
-                     `_resolve_time_check_probe_request`
-    the launch guard takes an optional dataset root from its caller
-    the bootstrap    resolves the task's dataset itself
+    launch callers   resolve their composed task's physical dataset root
+    the launch guard consumes that caller-resolved capability
+    the legacy probe adapter accepts an explicit capability or dataset root
+    the bootstrap    receives its task-aware caller's capability
+
+Current candidate phase measurements use their own task/model/device-bound
+requests; this startup capability is not their measured evidence.
 
 An unavailable capability must always say why. `probe_available=False` with
 no `unavailability_reason` is refused by a validator: a measurement path

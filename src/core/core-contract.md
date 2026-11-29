@@ -11,6 +11,19 @@ runtime measurement/admission, and campaign bookkeeping. Nothing here knows
 what a task means — task semantics live in
 [`execute_tools/`](../execute_tools/README.md) and in task packages.
 
+## Startup checks and candidate measurements
+
+The launch self-test checks shared runtime policy and the reusable legacy
+REQUEST_PROBE resolver with fake effects. Its report names that self-test;
+it does not prove the current tuner dispatches through the legacy adapter.
+Real managed launches separately require their caller-resolved CUDA/task-data
+capability. This startup prerequisite neither builds a generated candidate
+nor supplies measured capacity/time evidence. Structural preflight and actual
+per-phase measurement/admission keep their existing independent owners and
+applicability. Forecast admission does not reconnect the legacy probe as a
+second authority. No guard, cap, role or scientific policy changes follow
+from the diagnostic report-label correction.
+
 ## Public interface
 
 | file | surface |

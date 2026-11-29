@@ -742,8 +742,9 @@ def _resolve_time_check_probe_request(
     ``RuntimeBudget`` site whose estimate carries a measured
     ``peak_vram_gb``; the others would be inert.
 
-    This is the production edge the C8 closure audit found missing. When
-    the shared policy asks for a measurement, we take one:
+    This retained legacy direct-call adapter resolves a policy probe request.
+    It is not the current tuner attempt's dispatch edge: selected forecast
+    admission deliberately does not call it. When invoked directly, it runs:
 
         REQUEST_PROBE -> bounded probe -> persisted observation
                       -> rebuilt estimate -> re-run policy
@@ -763,10 +764,10 @@ def _resolve_time_check_probe_request(
     this path failing OPEN: `REQUEST_PROBE -> probe unavailable ->
     proceed using the prior`, which is exactly the "a formal decision may
     not rest on a prior" defect C8 exists to remove. The docstring
-    previously claimed the launch guard prevented it — it does not:
-    `run_launch_self_test(require_probe_runner=True)` has one caller,
-    `core.runtime_control.bootstrap.run_bootstrap`, which the chain never
-    executes.
+    previously claimed the launch guard prevented it. The guard's startup
+    availability check is separate from this direct-call adapter's evidence
+    rule; active workflow and managed native-training admission call the guard
+    independently. A startup capability is not a measured candidate result.
 
     So the rule is now explicit, and scoped by the two facts that decide
     whether the evidence is load-bearing:
@@ -2061,13 +2062,12 @@ def _derive_calibration_from_observation(
         # resolved INSIDE the branch, so a foreign task never even constructs
         # TIDMAD's identity.
         #
-        # THE PROBE LANE NEEDS NO TWIN OF THIS GUARD, and adding one would be
-        # redundant, not safer. `probe_wiring`'s registry write is reached only
-        # through `_resolve_time_check_probe_request`, which sits behind
-        # `execution.wall_time_preflight_applicable` (C12-P B1) and is
-        # therefore already unreachable for a task declaring no TIDMAD
-        # topology. A second guard there would imply the first one is not
-        # trusted. Do not reintroduce it.
+        # The legacy resolver's registry sink is separate from this active
+        # observation-derived calibration path. Current forecast admission
+        # does not call _resolve_time_check_probe_request, so the old claim
+        # that its writes were protected by wall_time_preflight_applicable
+        # does not describe a current production edge. Do not add or revive
+        # a probe here to make those historical comments true.
         identity = None
         if measurement_capability is not None and uuid:
             capability = measurement_capability
