@@ -158,9 +158,10 @@ class TestLaunchSelfTest:
 
 
 class TestLegacyResolverWiring:
-    def test_the_tuner_resolves_request_probe_and_persists(self, monkeypatch):
-        """The production edge end to end, with the real resolver and a
-        fake runner: probe -> persist -> rebuild -> re-decide."""
+    def test_legacy_adapter_resolves_request_probe_and_persists(self, monkeypatch):
+        """Legacy direct-adapter lifecycle with the real resolver and fake effects:
+        probe -> persist -> rebuild -> re-decide, not an active tuner-entry trace.
+        """
         tuner = _tuner_module()
 
         from .test_c9d_helpers import fake_ok_probe
