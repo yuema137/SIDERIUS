@@ -607,14 +607,15 @@ without editing console.json; its `projects/` folder cannot be a task data input
    The page reads its status automatically while Run is visible and connected.
    You can choose **Watch in Monitor** for more detail; preparation does not
    launch a candidate.
-4. When the result is **prepared**, **Open prepared run**, then **Review prepared run**.
+4. When the result is **prepared**, **Open prepared run**.
    For runs prepared through Python or CLI, expand **Run an earlier prepared run instead**,
    select the **Prepared run**, then **Open this prepared run**.
-   Leave **Seed** under **Optional settings** blank to generate and record one, or
-   supply your own. Check model routes and credential readiness: this checks key
-   names in the configured file, not provider authentication or reserved resources.
-   If the console asks for host resources, declare them before review; changing
-   that reservation requires another review.
+   Before review, leave **Seed** under **Optional settings** blank to generate and
+   record one, or supply your own. If the console asks for host resources, declare
+   them now. Then **Review prepared run** and inspect the returned model routes and
+   credential readiness: this checks key names in the configured file, not provider
+   authentication or reserved resources. Changing the seed or a reviewed host
+   reservation requires another review.
 5. **Launch run** explicitly starts Propose → Implement → Validate and,
    when declared, native Tune. It may call paid APIs and use training resources.
    Choose **Watch in Monitor** for its outcome; prepared inputs do not establish
