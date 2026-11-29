@@ -2,6 +2,7 @@
 
 import hashlib
 import os
+import re
 from collections.abc import Callable, Mapping
 from contextlib import suppress
 from pathlib import Path
@@ -133,13 +134,25 @@ def loop_control_requests(config: OperationStoreConfig, operation_id: UUID) -> t
     )
 
 
-def root_inputs(record: OperationRecord):
-    root = root_record(record)
+def _read_root_controls(
+    root: OperationRecord,
+) -> tuple[CandidateRunRequest, CandidateRunReceipt]:
     if root.submission.kind != "candidate":
         raise OperationFailure("integrity", "loop root submission is not a candidate")
     control = native_directory(root.submission)
     saved = read_model(control / "request.json", CandidateRunRequest)
     initial = read_model(control / "launch.json", CandidateRunReceipt)
+    return saved, initial
+
+
+def _verified_root_inputs(
+    record: OperationRecord,
+    root: OperationRecord,
+    saved: CandidateRunRequest,
+    initial: CandidateRunReceipt,
+) -> tuple[OperationRecord, CandidateRunRequest, CandidateRunReceipt]:
+    assert root.submission.kind == "candidate"  # established by _read_root_controls
+    control = native_directory(root.submission)
     verify_candidate_records(
         saved,
         initial,
@@ -155,14 +168,50 @@ def root_inputs(record: OperationRecord):
     return root, saved, initial
 
 
-def claimed_inputs(record: OperationRecord):
-    """root_inputs for an operation whose root worker must already own its workspace."""
+def root_inputs(record: OperationRecord):
+    root = root_record(record)
+    saved, initial = _read_root_controls(root)
+    return _verified_root_inputs(record, root, saved, initial)
+
+
+def _missing_root_controls(root: OperationRecord) -> None:
+    """Reject contradictory terminal evidence; absence never proves readiness."""
+    from .read import bound, optional
+
     try:
-        return root_inputs(record)
+        path = operation_path(root.config, root.submission.request_id)
     except FileNotFoundError as error:
+        raise OperationFailure("integrity", "root operation state is unavailable") from error
+    completion = optional(path / "completion.json", Completion)
+    if completion is None:
+        return
+    bound(root, completion)
+    if completion.outcome != "native" or completion.receipt_digest is None:
+        return
+    if re.fullmatch(r"[0-9a-f]{64}", completion.receipt_digest) is None:
+        raise OperationFailure("integrity", "native completion digest is invalid")
+    raise OperationFailure("integrity", "completed root controls are unavailable")
+
+
+def _required_root_record(record: OperationRecord) -> OperationRecord:
+    try:
+        return root_record(record)
+    except FileNotFoundError as error:
+        raise OperationFailure("integrity", "loop operation ancestry is unavailable") from error
+
+
+def claimed_inputs(record: OperationRecord):
+    """Read required root inputs, preserving unproven startup versus contradiction."""
+    root = _required_root_record(record)
+    try:
+        saved, initial = _read_root_controls(root)
+    except FileNotFoundError as error:
+        _missing_root_controls(root)
         raise OperationFailure(
-            "not_ready", "candidate worker has not claimed its workspace"
+            "not_ready",
+            "candidate loop root inputs are unavailable; inspect status and evidence before retrying",
         ) from error
+    return _verified_root_inputs(record, root, saved, initial)
 
 
 def selected_control(record: OperationRecord) -> Path:
@@ -280,7 +329,7 @@ def review_locked(config: OperationStoreConfig, operation_id: UUID) -> Operation
 
     # Resume must never adopt or re-mint an unrecorded historical seed.
     record = load_record(config, operation_id)
-    require_root_seed(root_record(record))
+    require_root_seed(_required_root_record(record))
     request, initial, snapshot = _paused_boundary(record, code="loop_resume")
     receipt = snapshot.receipt
     assert isinstance(receipt, CandidateRunReceipt) and receipt.loop_trace is not None

@@ -1415,10 +1415,32 @@ owns completed-body observation, the `stopped` receipt and evidence replay.
 
 `request_loop_pause(config, operation_id)` shares the Stop identity, configured-root
 and live-process admission. It writes the selected segment's immutable Pause marker;
-acknowledgement means requested, not paused. Before the root worker has claimed
-its workspace, Pause (like Stop) and the Resume review refuse with `not_ready`. A
+acknowledgement means requested, not paused. If required root request/launch inputs
+are unavailable and no retained bound native Completion contradicts their absence,
+Pause (like Stop) and Resume review refuse with `not_ready`: inspect status and evidence
+before retrying. This includes legitimate partial first publication and unproven legacy
+state; it does not establish that the workspace was never claimed. A
 successor never inherits its predecessor's marker; Pause it by its own operation ID. Stop applies to the whole root run even
 when requested through a resumed segment. Neither request sends a process signal.
+
+Missing immutable operation ancestry instead refuses with fixed `integrity`. On the
+missing-root-input path only, the root operation's existing private Completion is read
+and bound to its operation ID/request digest. A native completion with a lower-hex64
+receipt digest contradicts missing controls and refuses `integrity`; a present malformed
+digest also refuses `integrity`. Legal legacy native `receipt_digest=None`, an absent
+completion file, or non-native completion provides no positive proof and retains
+`not_ready`. The private operation directory is validated outside the optional-file
+reader. Existing typed file/path/permissions/size errors keep their owners; no broad
+ValueError rewrite changes them. Successful root inputs do not require or read Completion
+at this boundary. Original native verification, seed/runtime/input checks and later
+paused/clean-supervision rules remain. No controls are repaired or republished.
+
+This root-only negative evidence cannot distinguish every historical deletion from
+startup: deleted controls without a retained bound native completion remain unproven.
+This is negative classification of a retained producer claim, not fresh verification of
+a native receipt or proof of the complete workspace history. Successor-only evidence is
+not scanned or reconstructed. The raw display/receipt readers
+retain their existing missing-input behavior.
 
 `review_loop_resume(config, predecessor_operation_id)` returns the selected verified
 `OperationSnapshot` only when its native receipt is paused, its Completion binds

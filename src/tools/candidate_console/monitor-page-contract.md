@@ -199,9 +199,14 @@ type, 256 KiB limit) and accepts only the empty JSON object. Success returns
 `{"operation_id": UUID, "outcome": "requested"}`; it means the request was
 recorded, never that the loop stopped. The active body completes; the final
 iteration or a native failure may still end the loop first. Refusals: unknown
-operation 404; `kind` (not an authored candidate loop), `not_ready` (worker has
-not claimed its workspace) and `not_running` (terminal or not confirmed running)
-409 with route-local fixed messages; `loop_end` (a paused tail that cannot be ended)
+operation 404; `kind` (not an authored candidate loop), `not_ready` (required root
+inputs are unavailable without contradictory retained evidence) and `not_running`
+(terminal or not confirmed running)
+409 with route-local fixed messages; `not_ready` asks the operator to inspect status and
+evidence before retrying and does not assert that the workspace was never claimed.
+The [operations contract](../candidate_operations/candidate-operations-contract.md#authored-completed-boundary-pauseresume)
+owns missing-input classification and its proof limits. `loop_end` (a paused tail
+that cannot be ended)
 409 with the owner's message forwarded verbatim; `integrity` and others 409 with the generic
 message. Native detail and paths are never echoed. A repeated POST after the
 Stop marker exists replays the recorded request and returns 200 `requested`

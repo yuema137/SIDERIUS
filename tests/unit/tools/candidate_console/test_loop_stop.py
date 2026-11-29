@@ -104,7 +104,10 @@ def test_unknown_operation_is_404_and_non_loop_is_refused(console_config, monkey
             "not_running",
             "candidate loop is terminal or not confirmed running; Stop was not recorded",
         ),
-        ("not_ready", "candidate loop has not claimed its workspace yet; read status and retry"),
+        (
+            "not_ready",
+            "candidate loop root inputs are unavailable; inspect status and evidence before retrying",
+        ),
         ("integrity", "native operation could not be verified"),
     ),
 )
