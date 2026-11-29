@@ -399,6 +399,7 @@ def test_unit_transport_keeps_nonfinite_floats_and_validator_filled_fields_set()
         type(output),
         encode_transport(output.model_copy(update={"best_denoising_score": float("nan")})),
     )
+    assert nan.best_denoising_score is not None
     assert math.isnan(nan.best_denoising_score)
 
 
@@ -461,19 +462,29 @@ def test_outer_result_overflow_preserves_the_tuning_units_inner_lifecycle(
     from tools.candidate_worker.unit_transport import decode_transport
 
     request = selection_request(prepared, bindings=["check1", "check0"])
-    receipt, rows, observed = run_real_units(
-        request, monkeypatch, tmp_path, "envelope", tuner=True
-    )
+    receipt, rows, observed = run_real_units(request, monkeypatch, tmp_path, "envelope", tuner=True)
     (overflow,) = [row for row in rows if row["kind"] == "overflow"]
     assert overflow["inner_bytes"] <= JSON_LIMIT
     inner = ProcessLifecycle.model_validate(overflow["lifecycle"])
     assert inner.child_pid is not None and inner.child_reaped and inner.returncode == 0
+    assert receipt.graph_trace is not None
     failed = [item for item in receipt.graph_trace.nodes if item.state == "failed"]
     assert [(item.capability, item.reason) for item in failed] == [("tuning", "native_failure")]
     result_path = (
         Path(receipt.workspace) / "candidate_run" / "units" / failed[0].node_id / "result.json"
     )
+    assert result_path.is_file(), f"no failed result carrying inner child {inner.child_pid}"
     result = decode_transport(NodeUnitResult, read_graph_control(result_path))
+    (tmp_path / "overflow-evidence.json").write_text(
+        json.dumps(
+            dict(
+                inner_bytes=overflow["inner_bytes"],
+                original_inner=inner.model_dump(),
+                failed_result=result.model_dump(),
+                replayed=[row.model_dump() for row in observed if row.child_pid == inner.child_pid],
+            )
+        )
+    )
     assert result.outcome == "raised" and result.output is None and result.record_path is None
     assert [row for row in result.lifecycles if row.child_pid == inner.child_pid] == [inner]
     assert [row for row in observed if row.child_pid == inner.child_pid] == [inner]
