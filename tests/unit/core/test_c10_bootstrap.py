@@ -16,6 +16,7 @@ import pytest
 
 from core.runtime_control.bootstrap import (
     BootstrapDependencies,
+    production_dependencies,
     run_bootstrap,
 )
 from core.runtime_control.calibration_registry import CalibrationRegistry
@@ -203,6 +204,56 @@ class TestHappyPath:
         assert "READY" in text and "NOT READY" not in text
         assert "bounded training probe" in text
         assert "registry" in text
+
+
+class TestProductionCapabilityForwarding:
+    """Exercise the public factory's real guard with supplied offline measurements."""
+
+    def test_available_capability_reaches_the_real_launch_guard(self, tmp_path):
+        capability = _capability(available_at=str(tmp_path / "data"))
+        real = production_dependencies(measurement_capability=capability)
+
+        report = _run(
+            tmp_path,
+            measurement_capability=real.measurement_capability,
+            launch_self_test=real.launch_self_test,
+        )
+
+        assert report.ready is True, report.render()
+        assert report.failures == ()
+        assert report.steps[-1].name == "launch self-test"
+        assert report.steps[-1].ok is True
+
+    @pytest.mark.parametrize("reason", [None, "fixture dataset is unavailable"])
+    def test_missing_or_unavailable_capability_still_refuses_at_dataset(self, tmp_path, reason):
+        capability = _capability(unavailable_because=reason) if reason is not None else None
+        real = production_dependencies(measurement_capability=capability)
+
+        report = _run(
+            tmp_path,
+            measurement_capability=real.measurement_capability,
+            launch_self_test=real.launch_self_test,
+        )
+
+        assert report.ready is False
+        assert len(report.failures) == 1
+        failure = report.failures[0]
+        assert failure.name == "dataset"
+        assert (reason or "no measurement capability was resolved") in failure.detail
+        assert report.steps[-1] == failure
+        assert report.observation_ids == ()
+
+    def test_legacy_keyword_only_launch_hook_is_unchanged(self, tmp_path):
+        calls = []
+
+        def hook(*, require_probe_runner):
+            calls.append(require_probe_runner)
+            return _Guard()
+
+        report = _run(tmp_path, launch_self_test=hook)
+
+        assert report.ready is True, report.render()
+        assert calls == [True]
 
 
 class TestRefusals:
