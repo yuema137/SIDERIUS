@@ -1225,7 +1225,93 @@ class TestNoRecordsExit:
         assert manifest["output_path"] is None
         # Operator-facing CHAIN message printed.
         out = capsys.readouterr().out
-        assert "[CHAIN] No models passed gates" in out
+        assert "[CHAIN] NO MODEL ARTIFACT SELECTED FOR THIS ITERATION (status=no_records)" in out
+        assert "This iteration's manifest selects no model output for handoff." in out
+        assert "Exit 0 permits chain continuation; it does not mark a completed iteration." in out
+        assert f"  Manifest   : {manifest_path} (status=no_records)" in out
+
+    @pytest.mark.parametrize("score", [None, 0.71], ids=["unscored_feedback", "trial_completed"])
+    def test_main_reports_this_iterations_selection_with_an_existing_artifact(
+        self, tmp_path, isolated_registries, capsys, score
+    ):
+        """Real main/manifest publication, with a typed workflow-return fixture.
+
+        An existing output file is not necessarily selected for model handoff.
+        This does not execute the tuner or its training/attempt policy.
+        """
+        from agent.schemas.hyperparam_tuning import ExperimentRecord, HyperparamTuningOutput
+        from core.iteration_manifest import verify_iteration_manifest
+        from nodes.ml_hyperparameter_tune_agent.feedback import _build_trial_validity_feedback
+
+        record = ExperimentRecord(
+            exp_id="trial_001",
+            model_type="c8_test_arch_a",
+            status="error_training" if score is None else "success",
+            timestamp="2026-11-28 00:00:00",
+            is_trial=True,
+            params={},
+            denoising_score=score,
+            health_gate_enabled=False,
+        )
+        feedback = _build_trial_validity_feedback(
+            [record.model_dump(mode="json")],
+            formal_skipped_for_no_valid_winner=score is None,
+            healthgate_mode="blocking",
+        )
+        output = HyperparamTuningOutput(
+            run_name="iter_001",
+            model_type=record.model_type,
+            file_index=6,
+            status="partial" if score is None else "completed",
+            completed_rounds=0 if score is None else 1,
+            total_attempts=1,
+            best_denoising_score=score,
+            all_records=[record],
+            trial_validity_feedback=feedback,
+            started_at="2026-11-28 00:00:00",
+            finished_at="2026-11-28 00:00:01",
+        )
+        artifact = tmp_path / "iter_001" / "iteration_001" / record.model_type
+        artifact.mkdir(parents=True)
+        artifact /= "run_output_iter_001.json"
+        artifact_bytes = output.model_dump_json().encode()
+        artifact.write_bytes(artifact_bytes)
+        seed = self._seed_file(tmp_path)
+        with patch("workflows.model_exploration.run_workflow", return_value=[output]):
+            code = _run_main(
+                ["--workspace", str(tmp_path), "--start_iteration", "1", "--seed_paths", str(seed)]
+            )
+
+        assert code == 0
+        manifest_path = tmp_path / "iter_001" / "manifest.json"
+        manifest = json.loads(manifest_path.read_text())
+        verdict = verify_iteration_manifest(
+            manifest,
+            iter_idx=1,
+            manifest_path=str(manifest_path),
+            output_path=manifest["output_path"],
+        )
+        assert verdict.problem is None and verdict.manifest_verified
+        assert artifact.read_bytes() == artifact_bytes
+        out = capsys.readouterr().out
+        if score is None:
+            assert manifest["status"] == "no_records" and manifest["output_path"] is None
+            assert (
+                manifest["negative_feedback"]["trial_validity_feedback"]["execution_failure_count"]
+                == 1
+            )
+            assert "NO MODEL ARTIFACT SELECTED FOR THIS ITERATION (status=no_records)" in out
+            assert "This iteration's manifest selects no model output for handoff." in out
+            assert (
+                "Exit 0 permits chain continuation; it does not mark a completed iteration." in out
+            )
+            assert "  ITERATION 1 COMPLETE" not in out
+        else:
+            assert manifest["status"] == "completed" and manifest["output_path"] == str(artifact)
+            assert verdict.artifact_verified
+            assert manifest["best_score"] is None  # Trial success is not a Formal best.
+            assert "  ITERATION 1 COMPLETE" in out and "  Formal best: None" in out
+            assert "NO MODEL ARTIFACT SELECTED" not in out
 
     def test_main_workflow_exception_still_exits_one(
         self,

@@ -51,6 +51,12 @@ A list of `HyperparamTuningOutput`; the workspace record tree
 invariants lock and effective health config (written via `core` /
 `execute_tools.health_checks` authorities at startup).
 
+`run_one_iteration.main` reports `no_records` as no model artifact selected by
+this iteration's manifest. Its exit 0 permits chain continuation; it does not
+mark the iteration completed or imply no model was trained or exists elsewhere.
+The printed manifest path locates the committed status and any negative feedback.
+This diagnostic does not change manifest publication, artifact selection or resume.
+
 ## Owned semantics
 
 - **The fixed iteration path** and its retry loop (proposal attempts, tuner
