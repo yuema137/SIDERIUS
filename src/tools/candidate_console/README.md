@@ -652,140 +652,96 @@ remain separate, and existing runs keep their captured binding.
 
 ## Prepare saved source or open an existing run
 
-Configure the authored project in `editor_projects`, enable its ID in
-`runnable_editor_projects`, and set the task's `reusable_runs_root` to an existing
-external runs directory. Include that parent in both
-`operation_store.preparation_roots` and `candidate_roots`. Restart after changing
-configuration. (A workspace console can also create a project for a task, called
-an experiment setup, without editing console.json; see "Experiment setups" in the
-[console contract](console-contract.md). The browser page for it comes later.
-Setup folders live in `projects/` of the workspace, so `check` refuses a task
-whose `data_root` or `task_read_only` entry is inside that folder.)
-The source task references and output restrictions must agree with
-the configured task; the browser does not rewrite them to match your selection.
-See the [reusable configuration contract](console-contract.md#reusable-capture-consumption).
+The Run page captures a saved workflow, then launches that capture only when you
+ask. Saving source, preparing inputs and launching a candidate are separate steps.
+The operator must enable your project in `runnable_editor_projects` and configure
+its task and existing `reusable_runs_root` in `console.json`, then restart the
+server. The [Run contract](run-page-contract.md#reusable-capture-consumption)
+describes the required roots, source/task agreement and output restrictions.
+An [experiment setup](console-contract.md#experiment-setups) can create the project
+without editing console.json; its `projects/` folder cannot be a task data input.
 
-1. Connect, choose the task on **Task**, and open **Workflow**. Review and **Save** your source edits.
-   An already saved supported reusable declaration needs no extra Save. Resolve
-   any source conflict before continuing. Select **Next: Run**; the
-   **Run** page states which saved version it will use.
-2. On the Run page, choose **Workflow version** in step 1. **Latest saved** uses
-   the current saved file; the other entries show each saved version’s name, time,
-   and short SHA-256. For example, choose `baseline` to prepare it after saving `v2`.
-   Choose the configured task and resources, enter a run name, and select **Check inputs**. Check the source, dataset, model
-   profile, inputs/workspace destinations and resource limits. To use different
-   resources, configure another task choice outside the browser.
-3. Select **Prepare**. This captures the selected version and creates
-   native inputs in `runs/<UUID>/inputs/`; `workspace/` remains absent. Preparation
-   is offline and does not need provider keys. **Check status** or **Monitor
-   preparation** shows its outcome. Saving and preparation never launch a candidate.
-4. Once preparation reports **prepared**, select **Open prepared run**, then
-   **Review capture**. Leave **Seed** (under **Optional settings**) blank; SIDERIUS picks one and records it. Check model routes and credential readiness. Existing runs
-   made through Python or CLI can instead be selected from **Prepared run**.
-5. Select **Launch captured run** explicitly. This runs Propose → Implement →
-   Validate and, when declared, native Tune with the captured inputs. It may call
-   paid model APIs and use configured training resources. Current source
-   edits remain separate. Follow **Monitor operation** for validation outcome;
-   prepared inputs alone do not mean a candidate was accepted.
+1. Connect, choose the task on **Task**, and open **Workflow**. Review and **Save**
+   any edits, resolve conflicts, then **Next: Run**. An already saved supported
+   workflow needs no extra Save.
+2. In step 1, choose **Workflow version**: **Latest saved** uses the current file;
+   named versions show their name, time and short SHA-256. Choose the configured
+   task and resources, enter a run name and **Check inputs**. Inspect the source,
+   data, model profile, destinations and limits. Changing task paths or execution
+   limits requires an appropriate task choice configured outside the browser.
+3. **Prepare** captures that version into `runs/<UUID>/inputs/`; `workspace/`
+   remains absent. Preparation is offline and does not need provider keys.
+   **Check status** or **Monitor preparation** shows its outcome; it does not launch
+   a candidate.
+4. When the result is **prepared**, **Open prepared run**, then **Review capture**.
+   Runs prepared through Python or CLI can also be selected under **Prepared run**.
+   Leave **Seed** under **Optional settings** blank to generate and record one, or
+   supply your own. Check model routes and credential readiness: this checks key
+   names in the configured file, not provider authentication or reserved resources.
+   If the console asks for host resources, declare them before review; changing
+   that reservation requires another review.
+5. **Launch captured run** explicitly starts Propose → Implement → Validate and,
+   when declared, native Tune. It may call paid APIs and use training resources.
+   Open **Monitor operation** for its outcome; prepared inputs do not establish
+   accepted validation or scientific success. Later source edits do not alter it.
 
-Preparing an earlier version leaves the current `workflow.py` untouched. Check the
-verified version name and short SHA-256 in the review. If its recovery copy is missing
-or damaged, preparation is refused; choose another version or have the task author
-repair that copy. An older prepared run shows both its version and the latest saved
-version. **Prepare the current version** returns to step 1 with **Latest saved** selected.
+An older version leaves the current `workflow.py` untouched. Review its name and
+short SHA-256; a missing or damaged recovery copy refuses preparation.
+**Prepare the current version** returns to step 1 with **Latest saved** selected.
+For a failed step, read its cause and open Monitor for logs. Preparation's native
+log is `inputs/preparation/worker.log`; parent-process errors are in the operation
+log. Fix the cause, then **Start over**. A failed, stopped or timed-out run cannot
+resume; a clean paused loop can be reviewed in Monitor as a new segment of the
+same run ([Python/CLI controls](../candidate_operations/README.md#stop-pause-or-resume-a-research-loop)).
 
-If a step does not succeed, the line under the Run steps says so in plain words, for
-example "The preparation failed. The cause and its log are named below; start over to
-try again." or "The run failed. The cause is shown below; open it in Monitor for the
-full log." A time limit, an interruption, a stop on request and a worker that never
-started each get their own sentence. Below it, the step's status line shows a safe
-preparation error category or, for other failures, the last error line from the log.
-Monitor provides the full logs under **Activity and logs**. Preparation workers write
-`inputs/preparation/worker.log` in the run's folder (log source **Native**); errors
-in the process that starts or checks preparation go to the operation log (log source
-**Operation**). Fix the cause, then select **Start over** and prepare again.
-A paused research loop says whether it is waiting for your input or was paused by
-you, and directs you to Monitor to resume.
+Keep the same operation UUID after a lost response or reconnect; **Check status**
+or an offered retry uses that request. The browser saves preparation and launch
+intents before dispatch; storage failure blocks sending. Source changes never
+remove an unresolved intent. Wait for confirmed process exit or launch failure
+before dismissal/new work; only an initial definite refusal before admission can
+be discarded. A blocking operation's Monitor link helps inspect it;
+unknown or finishing state does not prove that its resources are free.
+No reconnect automatically launches work or creates a replacement UUID.
 
-The browser retains preparation and candidate intents separately before sending
-either effect. Storage failure prevents dispatch. After a lost response or reload,
-Connect and use **Check status** or retry the same operation. An unresolved intent
-blocks new effects; changing or saving source never removes it. Wait until the process has exited or a launch failure is confirmed before
-the console offers dismissal or another effect. An initial request explicitly refused before
-admission can be discarded and reviewed again; restored or ambiguous requests retain
-their UUID. No automatic retries or replacement IDs are created.
-
-If Prepare reports another operation is blocking it, the page keeps the response
-code and reason visible. Select the blocking operation's Monitor link to inspect it.
-For example, a `409, busy` response still names that operation when a status check
-finds no preparation record. The outcome stays unconfirmed unless the server can
-verify it. If the server becomes unreachable, the page shows that new problem.
-If a worker died, new work becomes available only after the console confirms that its remaining processes also stopped.
-
-When preparation fails in its parent process, Run and Monitor show a safe cause
-category, such as invalid input or a changed source. Task authors can inspect the
-full traceback in the server log (the operation log for a detached preparation).
-Fix the cause, then select **Start over** and prepare again.
-
-While the server is live, an admitted preparation can be recovered even if its
-original source or credential file disappears. Restart still validates configured
-resources. Source changes during preparation can make it fail; inspect and preserve
-that operation's evidence. A successfully prepared capture remains independent of
-later editor changes. Only a paused research loop can be resumed, as a new
-segment of the same run; failed, stopped or timed-out runs cannot. A coding agent
-can do the same from the
-[command line or Python](../candidate_operations/README.md#stop-pause-or-resume-a-research-loop).
-
-Configured-task preparations and native-chain launches kept in this open page
-belong to the operations store where you created them. If you reconnect to a
-console using a different store, the page keeps their UUIDs visible, retains their frozen requests in memory,
-and blocks checks and retries. Reconnect to the original store to continue. For
-example, a pending launch from store A cannot be retried on store B, even when
-both consoles list the same task. An unknown store identity also blocks these
-actions until the connection has read its task choices.
+A live server can recover an admitted preparation after its source or credential
+file disappears; restarting still validates configured resources. A successfully
+prepared capture is independent of later editor changes. Pending configured-task
+and native-chain requests belong to their producing operations store: another or
+unknown store blocks checks/retries while retaining the UUID and frozen request.
+Reconnect to the original store. Reload preserves reusable intents, but a native
+launch's page-memory payload is lost; its UUID remains available for monitoring.
 
 ## Run a configured native chain
 
-A native capture records reviewed inputs for the original iterative recipe:
-Interpret → Propose → Implement → Validate → Tune. Create it through the
-[native capture setup](../native_chain/README.md) before opening the console.
-The browser launches that configured recipe independently of the editor.
+A native capture records reviewed inputs for Interpret → Propose → Implement →
+Validate → Tune. Create it with the [native capture setup](../native_chain/README.md)
+before using this advanced Home entry; it runs independently of the editor.
 
-1. Add a `native_chain_choices` entry to your external `console.json`: give it a
-   `choice_id`, a readable `label`, and the native operation `request` prepared
-   with the capture. Configure its destination, resource limits and forwarded
-   credential names there. The [configuration contract](console-contract.md#configured-native-chains)
-   specifies these fields. For a native-only console, omit `tasks` and
-   `editor_projects`; no dummy candidate task is needed.
-2. Check and start the console with the commands above, then Connect. Turn on
-   **Settings › Show advanced tools**. On Home,
-   choose the capture under **Run a configured native chain** and select
-   **Review native capture**. Inspect its run name, final iteration, workspace,
-   input identities, resource policy and credential readiness. Consult the
-   original capture for complete scientific settings.
-3. Select **Launch native chain** explicitly. The operation UUID appears before
-   submission. Follow **Open native monitor** to see process state, shell
-   outcome, cleanup and each checkpoint's native status and integrity separately.
-   A completed process does not establish scientific success; `no_records`,
-   unavailable evidence and invalid evidence remain visible. The reported-token
-   table covers the whole native run, including continuations.
-4. If the response is lost, keep the displayed UUID. Reconnect to check it, or
-   use **Retry same native launch** while admission remains unconfirmed. Neither
-   navigation nor reconnect launches automatically. Reload the UUID's Monitor
-   link to monitor it without selecting a task or editor project. After admission
-   is confirmed, **Review another native capture** clears the form for another
-   configured destination; it does not stop the previous run.
+1. The operator adds `native_chain_choices` to external `console.json`, with a
+   choice ID, label and capture-backed request, destination, resources and forwarded
+   credential names. The [native-chain contract](run-page-contract.md#configured-native-chains)
+   specifies the fields. A native-only console needs no task or editor project.
+2. Check/start the console, Connect and enable **Settings › Show advanced tools**.
+   On Home, select the capture and **Review native capture**. Inspect the run name,
+   final iteration, workspace, input identities, policy and credential readiness;
+   consult the original capture for complete scientific settings.
+3. **Launch native chain** explicitly. Keep the UUID shown before submission and
+   **Open native monitor**. Read process state, cleanup, native outcome and
+   checkpoint integrity separately. Completed processes and missing evidence do
+   not establish scientific success. The token table is cumulative, including
+   continuations.
+4. After a lost response, reconnect to check that UUID or use **Retry same native
+   launch** while unconfirmed. Reload its Monitor link without choosing a task or
+   editor. After confirmed admission, **Review another native capture** clears the
+   form; it does not stop the prior operation.
 
-Each new destination needs a new externally reviewed capture and fresh envelope
-(the parent directory reserved for that operation). Pinned source changes may
-refuse dispatch. The console does not edit native captures or offer resume/stop.
-Unrelated unsaved editor drafts survive navigation. A pending native launch is
-retained in page memory; reload retains only the UUID for monitoring.
-
-For a monitor-only server, keep the same operation store and access configuration,
-remove task/native choices and editor projects, and omit `credential_file` if its
-file is unavailable. Known UUIDs remain readable after capture or source removal.
-An explicitly configured credential file must still pass startup checks.
+Each destination needs a new externally reviewed capture and fresh envelope.
+Pinned-source changes may refuse dispatch. The console does not edit native
+captures or offer native-chain Stop/Resume. Unsaved editor drafts survive navigation.
+A monitor-only server can keep the same store/access configuration and remove
+choices/projects. If a configured credential file is unavailable, repair it or
+omit `credential_file` before restart; known UUIDs remain readable after capture
+or source removal.
 
 ## Credentials
 
