@@ -584,50 +584,38 @@ are detailed in the [shared Workflow layout](console-contract.md#workflow-page-b
 
 ## Choose a task
 
-A task is your scientific problem as a package: its data, the model's input and
-output, the training objective, the main score, its Health checks and the settings
-it locks. Every workflow and run belongs to one task, so the console asks for the
-task first. The Task tab only shows the package; you change the package with your
-coding agent, then press **Refresh**.
+A task packages your scientific problem: its data, model input and output,
+objective, scores, Health checks and locked settings. **Task** reads that package;
+it does not edit it or launch a run.
 
-1. Connect, then open **Task** in the navigation bar (or the first step of the
-   Task › Workflow › Run › Monitor bar).
-2. The left list shows every task in your console configuration with its version
-   (`task_revision`) or **unversioned**. With exactly one task, the console selects
-   it for you. Otherwise select one. The browser remembers your choice for this
-   console.
-   - **No task is registered** means `siderius_workspace/settings/console.json`
-     lists no task. Put your task package in `siderius_workspace/tasks/<id>/`,
-     run `add-task` as described in step 2 of
-     [Set up and open the console](#set-up-and-open-the-console), then restart the
-     console.
-   - **Tasks could not be loaded** shows the reason; select **Retry**.
-3. The right panel reads the package in the workspace sandbox. While it reads,
-   it says **Reading the task package in the sandbox…**; the page updates itself.
-   When it is ready, the panel shows these sections:
-
-   | Section | What it tells you |
-   | --- | --- |
-   | Identity | Label, task id and version. **Fingerprint** (collapsed) holds the package's exact identity. A warning appears when the configured version no longer matches the package on disk. |
-   | Data | The data folder, how many files it holds and their total size. The training and evaluation split sizes appear when the task declares them, otherwise "not declared by this task". **Count samples** asks the task to count its samples in the sandbox; this can take a while. |
-   | Model input and output | The tensor shapes and meanings a model must accept and produce. |
-   | Objective | The training loss the task fixes, or that the planner chooses it. |
-   | Main score | The metric that ranks candidates, whether higher or lower is better, and how it is aggregated. Metrics marked **Recording** are only measured and stored. |
-   | Health checks | Each gate, its checks and its effect: **Blocking** makes a failing candidate invalid; **Recording** only records the result. |
-   | Evaluation and model plugins | The task's code files, their symbols and what each one does. |
-   | Locked parameters | Settings no workflow can change, for example a fixed batch size. |
-   | Deliverable | How the task names its output files, when it declares this. |
-   | Run policy | Time limits, network access, the devices passed into the run sandbox (with a warning when no GPU is passed), and the names of the credentials a run receives. Credential values never appear. |
-
-   If the panel says the package **could not be read**, it names the stage and the
-   error category. Ask the task author to inspect the console server log for the
-   underlying cause, fix the package, and press **Refresh**. Raw exception text
-   stays out of the panel because it can contain private paths or credentials. The same
-   protection applies to task-check details in Workflow reviews. If it says
-   the summary is **not available** (for example, the sandbox or the data folder is
-   missing), follow the hint shown and press **Refresh**.
-4. Open **Workflow**. Until a task is selected, Workflow and Run are greyed out
-   ("Choose a task first") and their pages show a **Choose a task** button.
+1. Connect and open **Task**. Select a configured task from the left list; a single
+   task is selected automatically, and the browser remembers your choice for this
+   console. The list shows its version or **unversioned**. If no task is registered,
+   follow step 2 of [Set up and open the console](#set-up-and-open-the-console)
+   to add your package, then restart. If the list could not be loaded, select **Retry**.
+2. Wait while the panel says **Reading the task package in the sandbox…**; it
+   updates itself. A ready summary shows the package facts. If the package **could
+   not be read**, the panel names the stage and error category: ask the task author
+   to inspect the server log, fix the cause and press **Refresh**. Raw exception
+   text stays out of the panel and Workflow task-check details because it may
+   contain private paths or credentials. If the summary is **not available**, follow
+   its hint about the missing sandbox, data folder or other prerequisite, then Refresh.
+3. Check the task version and any mismatch warning, data, model input/output,
+   objective and locked settings before building a workflow. The main score states whether higher or lower is
+   better; **Recording** metrics do not rank candidates. A failing **Blocking**
+   Health check makes a candidate invalid; **Recording** checks only record results.
+   Data totals can be lower bounds; a split marked **not declared** is not a zero
+   count. **Count samples** asks the task to count in the sandbox and may read data.
+   Run policy shows time limits, network and devices, including any missing-GPU
+   warning; credential names appear, never their values. The
+   [Task page reference](task-page-contract.md#task-summary-read-only-task-panel)
+   lists all fields, including plugins, output naming and exact package identity.
+4. To change the package, work with its author or your coding agent, then press
+   **Refresh**. Do this after edits to plugins, declarations, Health configuration
+   or other package code; those changes do not automatically refresh the summary.
+   Open **Workflow** to create a new run. Workflow and Run ask **Choose a task first**
+   when none is selected; an existing operation can still be opened directly in
+   **Monitor** without choosing a task.
 
 ## Create an experiment setup and run it
 
