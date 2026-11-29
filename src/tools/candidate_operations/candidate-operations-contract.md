@@ -1127,6 +1127,13 @@ scientific receipt: `receipt_available` stays false. Terminal identity, proven
 cleanup and wrapper exit govern release, separately from scientific evidence.
 Missing/modified host terminal or contradictory pre-dispatch completion blocks
 release. Failed/timeout shell outcomes remain visible even when lifecycle finishes.
+Once a native chain or resume owner returns a `Completion`, the wrapper publishes
+that exact outcome once, outside dispatch-failure classification. A publication
+error before or after a write does not authorize a replacement pre-dispatch
+outcome, another dispatch or capacity release. The error propagates to the CLI's
+fixed private-error message and exit 1; already written completion/terminal bytes
+remain unchanged. A terminal without its matching completion is not terminal
+authority, and a valid completion still does not release a live/unknown wrapper.
 Both log kinds read the inherited private operation log for this kind. Reported tokens use the separate bounded accessor described above. Same UUID recovery reads only
 stored identity and evidence, even after original capture deletion and key loss.
 This fresh-launch boundary adds no cancellation or scientific qualification.

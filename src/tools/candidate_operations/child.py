@@ -43,6 +43,7 @@ def execute(path: Path) -> int:
         raise ValueError("operation directory disagrees with request")
     publish(path / "process.json", current_identity(record))
     entered = False
+    native_completion: Completion | None = None
     pre_dispatch_reason = "runtime_binding_failed"
     try:
         if runtime_identity() != record.runtime:
@@ -64,59 +65,58 @@ def execute(path: Path) -> int:
             pre_dispatch_reason = "reusable_preparation_failed"
             verify_reusable_operation(record.config, record.submission)
         if record.submission.kind == "native_chain":
-            completion = execute_native_chain(record, path)
-            publish(path / "completion.json", completion)
-            return 0 if completion.outcome == "native_chain" else 1
-        if record.submission.kind == "native_chain_resume":
-            completion = execute_native_resume(record, path)
-            publish(path / "completion.json", completion)
-            return 0 if completion.outcome == "native_chain" else 1
-        if isinstance(record.submission, SEEDED_SUBMISSIONS) and record.run_seed is None:
-            # Only admission binds a seed; the child never generates a second one.
-            pre_dispatch_reason = "run_seed_missing"
-            raise MissingRunSeed("operation record has no admitted run seed")
-        entered = True
-        if record.submission.kind == "prepare":
-            prepare_candidate(
-                record.submission.request,
-                invocation_id=record.native_id,
-                run_seed=record.run_seed,
-            )
-        elif record.submission.kind == "prepare_reusable":
-            prepare_reusable_candidate(
-                record.submission.request,
-                invocation_id=record.native_id,
-                expected_observations=ReusablePreparationObservations.from_inputs(record.inputs),
-                run_seed=record.run_seed,
-            )
-        elif record.submission.kind == "candidate_loop_resume":
-            from .loop_resume import execute_resume
-
-            execute_resume(
-                record,
-                cancel_requested=cancel_probe(path, record),
-                host_grant=host_grant(path),
-                **sandbox_observer(record, path),
-            )
+            native_completion = execute_native_chain(record, path)
+        elif record.submission.kind == "native_chain_resume":
+            native_completion = execute_native_resume(record, path)
         else:
-            launch_candidate(
-                record.submission.request,
-                invocation_id=record.native_id,
-                run_seed=record.run_seed,
-                cancel_requested=cancel_probe(path, record),
-                host_grant=host_grant(path),
-                **sandbox_observer(record, path),
+            if isinstance(record.submission, SEEDED_SUBMISSIONS) and record.run_seed is None:
+                # Only admission binds a seed; the child never generates a second one.
+                pre_dispatch_reason = "run_seed_missing"
+                raise MissingRunSeed("operation record has no admitted run seed")
+            entered = True
+            if record.submission.kind == "prepare":
+                prepare_candidate(
+                    record.submission.request,
+                    invocation_id=record.native_id,
+                    run_seed=record.run_seed,
+                )
+            elif record.submission.kind == "prepare_reusable":
+                prepare_reusable_candidate(
+                    record.submission.request,
+                    invocation_id=record.native_id,
+                    expected_observations=ReusablePreparationObservations.from_inputs(
+                        record.inputs
+                    ),
+                    run_seed=record.run_seed,
+                )
+            elif record.submission.kind == "candidate_loop_resume":
+                from .loop_resume import execute_resume
+
+                execute_resume(
+                    record,
+                    cancel_requested=cancel_probe(path, record),
+                    host_grant=host_grant(path),
+                    **sandbox_observer(record, path),
+                )
+            else:
+                launch_candidate(
+                    record.submission.request,
+                    invocation_id=record.native_id,
+                    run_seed=record.run_seed,
+                    cancel_requested=cancel_probe(path, record),
+                    host_grant=host_grant(path),
+                    **sandbox_observer(record, path),
+                )
+            native = native_receipt(record)
+            if native is None:
+                raise ValueError("native invocation returned without final receipt")
+            completion = Completion(
+                operation_id=record.submission.request_id,
+                request_digest=record.request_digest,
+                outcome="native",
+                receipt_digest=native[1],
+                reason="native_terminal",
             )
-        native = native_receipt(record)
-        if native is None:
-            raise ValueError("native invocation returned without final receipt")
-        completion = Completion(
-            operation_id=record.submission.request_id,
-            request_digest=record.request_digest,
-            outcome="native",
-            receipt_digest=native[1],
-            reason="native_terminal",
-        )
     except (Exception, KeyboardInterrupt) as error:
         if (
             pre_dispatch_reason == "host_reservation_unconfirmed"
@@ -133,6 +133,9 @@ def execute(path: Path) -> int:
             outcome="unknown" if entered else "pre_dispatch_failure",
             reason="native_outcome_unresolved" if entered else pre_dispatch_reason,
         )
+    if native_completion is not None:
+        publish(path / "completion.json", native_completion)
+        return 0 if native_completion.outcome == "native_chain" else 1
     try:
         evidence = host_placement_evidence(record, path)
     except (OSError, ValueError):
