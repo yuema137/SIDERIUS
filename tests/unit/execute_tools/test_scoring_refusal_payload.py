@@ -11,7 +11,8 @@ from execute_tools.evaluation_metric import (
     ScoreabilityFailure,
     ScoreabilityVerdict,
 )
-from tests.unit.execute_tools.test_evaluation_aggregation import composed, result
+from tests.unit.execute_tools.test_evaluation_aggregation import composed, declared_metric, result
+from workflows.evaluation_composition import compose_evaluation
 
 # Captured from the pre-#1377 emitter (a681c7da3^1); do not derive from current models.
 LEGACY_REFUSAL = b"""{
@@ -35,14 +36,32 @@ LEGACY_REFUSAL = b"""{
 }"""
 
 
-@pytest.mark.parametrize("formula", [False, True])
-def test_child_refusal_payload_preserves_legacy_bytes_without_evaluation(tmp_path, formula):
+@pytest.mark.parametrize("selection", ["absent", "formula", "primary", "constrained_primary"])
+def test_child_refusal_payload_preserves_legacy_bytes_without_evaluation(tmp_path, selection):
     """Nonempty secondaries must not leak; formula evidence must still survive exit 1."""
     import json
 
-    spec, evaluation = composed()
+    if selection in {"primary", "constrained_primary"}:
+        spec = declared_metric("accuracy", "higher")
+        secondary = declared_metric("error", "lower")
+        declaration = {
+            "components": [
+                {"kind": "metric", "id": "quality", "metric": "accuracy", "meaning": "Accuracy"},
+                {"kind": "metric", "id": "error", "metric": "error", "meaning": "Error"},
+            ],
+            "selection": {"kind": "primary"},
+            "constraints": [{"component": "error", "op": "<=", "threshold": 3.0}]
+            if selection == "constrained_primary"
+            else [],
+        }
+        evaluation = compose_evaluation(
+            {"evaluation": declaration}, ".", {m.id: m for m in (spec, secondary)}, None
+        )
+        assert evaluation is not None
+    else:
+        spec, evaluation = composed()
     composition = SimpleNamespace(
-        metric=SimpleNamespace(spec=spec), evaluation=evaluation if formula else None
+        metric=SimpleNamespace(spec=spec), evaluation=None if selection == "absent" else evaluation
     )
     refusal = NotScoreableResult(
         metric_id="accuracy",
@@ -65,7 +84,7 @@ def test_child_refusal_payload_preserves_legacy_bytes_without_evaluation(tmp_pat
             SimpleNamespace(output_json=str(output)), outcome, secondaries=payload
         )
     assert exited.value.code == 1
-    if formula:
+    if selection == "formula":
         emitted = json.loads(output.read_bytes())
         assert emitted["evaluation_result"]["failures"]
         assert emitted["secondary_metric_results"] == secondaries["secondary_metric_results"]
