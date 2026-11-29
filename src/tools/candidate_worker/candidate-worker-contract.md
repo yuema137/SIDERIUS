@@ -643,6 +643,14 @@ three/four-stage path is unchanged and runs in the worker.
   (in practice only a tuning output; the largest real `run_output` today is
   about 1.1 MB) becomes `failed`/`native_failure` after training has run
   (sizing this bound from the tuner's limits is tracked in #1015).
+  A phase output can fit its inner envelope but exceed the outer result after
+  JSON string escaping. A returned result that overflows during encoding is
+  instead reported as the existing `raised` outcome, without a returned output
+  or record path and with every collected lifecycle retained for parent replay.
+  The native record is not rewritten. If that failure envelope also exceeds the
+  bound, encoding still refuses; no lifecycle is truncated or treated as clean.
+  Write-once publication errors are not retried as another outcome. This does
+  not size results before training or change the 4 MiB envelope.
 - The unit runs with `PYTHONSAFEPATH=1` (added only when the worker lacks it,
   flagged by `SIDERIUS_UNIT_SAFE_PATH_ADDED`), because `-m` would otherwise put
   its cwd, the writable workspace where earlier generated code can write,

@@ -16,7 +16,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import pytest
 from pydantic import BaseModel
@@ -102,6 +102,34 @@ if CONFIG["tuner"]:
     sys.path.insert(1, {repo!r})
     from tests.unit.workflows.test_model_exploration import _make_tuning_output
     from tools.candidate_worker import training
+    def overflowing_output(output, value):
+        from core.control_json import JSON_LIMIT, ControlOverflow
+        from core.runtime_control.observed_subprocess import supervise_subprocess
+        from core.subprocess_env import subprocess_env
+        from tools.candidate_worker.unit_models import NodeUnitResult
+        from tools.candidate_worker.unit_transport import encode_transport
+        raw = output.model_dump(mode="python")
+        raw.update(candidate_id=value.candidate_id,
+                   task_composition_fingerprint=value.task_composition_ref.semantic_fingerprint)
+        raw["all_records"][0]["strategy_normalization_reason"] = ('"' + chr(92)) * (JSON_LIMIT // 8)
+        output = type(output).model_validate(raw)
+        inner = supervise_subprocess(
+            [sys.executable, "-c", "pass"], env=subprocess_env(), preexec_fn=None,
+            capture_stdout=False,
+        )
+        payload = encode_transport(output)
+        assert len(payload) <= JSON_LIMIT
+        envelope = NodeUnitResult(
+            node_id=Path(sys.argv[1]).parent.name, phase="tuning", outcome="returned",
+            output=payload.decode(), record_path="unused", lifecycles=(inner.lifecycle,),
+        )
+        try:
+            encode_transport(envelope)
+        except ControlOverflow:
+            log(kind="overflow", inner_bytes=len(payload), lifecycle=inner.lifecycle.model_dump())
+        else:
+            raise AssertionError("fixture outer envelope did not overflow")
+        return output
     class Tuner:
         def set_run_context(self, **kwargs):
             pass
@@ -109,6 +137,8 @@ if CONFIG["tuner"]:
             output = _make_tuning_output(
                 model_type=value.model_type, run_name=value.storage.local.run_name
             )
+            if CONFIG["fail"] == "envelope":
+                return overflowing_output(output, value)
             return output.model_copy(update=dict(
                 candidate_id=value.candidate_id,
                 task_composition_fingerprint=value.task_composition_ref.semantic_fingerprint,
@@ -117,7 +147,11 @@ if CONFIG["tuner"]:
     real_training = training.run_training
     def observed_training(context, proposal, implementation, validation, *args, **kwargs):
         log(kind="trained", model_file_path=implementation.model_file_path)
-        return real_training(context, proposal, implementation, validation, *args, **kwargs)
+        result = real_training(context, proposal, implementation, validation, *args, **kwargs)
+        if CONFIG["fail"] == "envelope":
+            import hashlib
+            log(kind="native_record", path=str(result[1]), sha256=hashlib.sha256(result[1].read_bytes()).hexdigest())
+        return result
     training.run_training = observed_training
 sys.argv = ["tools.candidate_worker.unit_child", sys.argv[1]]
 runpy.run_module("tools.candidate_worker.unit_child", run_name="__main__")
@@ -412,3 +446,61 @@ def test_adaptor_selected_branch_trains_in_a_real_tuning_unit(
     verify_graph_trace(
         request, initial(request).model_copy(update={"run_id": receipt.run_id}), receipt
     )
+
+
+def test_outer_result_overflow_preserves_the_tuning_units_inner_lifecycle(
+    prepared, training_runner, monkeypatch, tmp_path
+):
+    """The overflowing tuning unit must still report failure and its own child evidence."""
+    import hashlib
+
+    from core.control_json import JSON_LIMIT
+    from core.runtime_control.observed_subprocess import ProcessLifecycle
+    from tools.candidate_worker.graph_evidence import read_graph_control
+    from tools.candidate_worker.unit_models import NodeUnitResult
+    from tools.candidate_worker.unit_transport import decode_transport
+
+    request = selection_request(prepared, bindings=["check1", "check0"])
+    receipt, rows, observed = run_real_units(
+        request, monkeypatch, tmp_path, "envelope", tuner=True
+    )
+    (overflow,) = [row for row in rows if row["kind"] == "overflow"]
+    assert overflow["inner_bytes"] <= JSON_LIMIT
+    inner = ProcessLifecycle.model_validate(overflow["lifecycle"])
+    assert inner.child_pid is not None and inner.child_reaped and inner.returncode == 0
+    failed = [item for item in receipt.graph_trace.nodes if item.state == "failed"]
+    assert [(item.capability, item.reason) for item in failed] == [("tuning", "native_failure")]
+    result_path = (
+        Path(receipt.workspace) / "candidate_run" / "units" / failed[0].node_id / "result.json"
+    )
+    result = decode_transport(NodeUnitResult, read_graph_control(result_path))
+    assert result.outcome == "raised" and result.output is None and result.record_path is None
+    assert [row for row in result.lifecycles if row.child_pid == inner.child_pid] == [inner]
+    assert [row for row in observed if row.child_pid == inner.child_pid] == [inner]
+    (record,) = [row for row in rows if row["kind"] == "native_record"]
+    assert hashlib.sha256(Path(record["path"]).read_bytes()).hexdigest() == record["sha256"]
+
+
+@pytest.mark.parametrize("outcome", ["returned", "raised"])
+def test_result_encoding_never_truncates_oversized_lifecycle_evidence(
+    outcome: Literal["returned", "raised"],
+):
+    from core.control_json import JSON_LIMIT, ControlOverflow
+    from core.runtime_control.observed_subprocess import ProcessLifecycle
+    from tests.unit.workflows.test_model_exploration import _make_tuning_output
+    from tools.candidate_worker.unit_child import _result_payload
+    from tools.candidate_worker.unit_models import NodeUnitResult
+    from tools.candidate_worker.unit_transport import encode_transport
+
+    # No child/cleanup success is asserted by this synthetic unknown-evidence row.
+    lifecycle = ProcessLifecycle(elapsed_seconds=0, cleanup_errors=("x" * JSON_LIMIT,))
+    result = NodeUnitResult(
+        node_id="tune",
+        phase="tuning",
+        outcome=outcome,
+        output=encode_transport(_make_tuning_output()).decode() if outcome == "returned" else None,
+        record_path="run_output.json" if outcome == "returned" else None,
+        lifecycles=(lifecycle,),
+    )
+    with pytest.raises(ControlOverflow):
+        _result_payload(result)

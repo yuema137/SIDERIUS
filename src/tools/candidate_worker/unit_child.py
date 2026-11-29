@@ -26,7 +26,7 @@ if TYPE_CHECKING:
     from workflows.task_composition import RunTaskComposition
 
     from .budget import WorkerBudget
-    from .unit_models import NodeInvocation, NodeOutput
+    from .unit_models import NodeInvocation, NodeOutput, NodeUnitResult
 
 
 def execute_unit(
@@ -151,6 +151,29 @@ def _raised_failure(
     return None
 
 
+def _result_payload(result: "NodeUnitResult") -> bytes:
+    """Retain cleanup evidence when a returned output exceeds its outer envelope."""
+    from core.control_json import ControlOverflow
+
+    from .unit_models import NodeUnitResult
+    from .unit_transport import encode_transport
+
+    try:
+        return encode_transport(result)
+    except ControlOverflow:
+        if result.outcome != "returned":
+            raise
+    failed = NodeUnitResult(
+        node_id=result.node_id,
+        phase=result.phase,
+        outcome="raised",
+        lifecycles=result.lifecycles,
+    )
+    print("Unit returned output exceeds the result transport envelope.", file=sys.stderr)
+    # Never truncate lifecycle evidence: an oversized failure still fails closed.
+    return encode_transport(failed)
+
+
 def run_invocation_file(path: Path) -> None:
     """Execute the invocation at `path` and publish its write-once result beside it."""
     from contextlib import nullcontext
@@ -205,7 +228,7 @@ def run_invocation_file(path: Path) -> None:
         except KeyboardInterrupt:
             result = finished(outcome="interrupted")
     result = result.model_copy(update={"lifecycles": tuple(lifecycles)})
-    publish_bytes_write_once(str(path.with_name("result.json")), encode_transport(result))
+    publish_bytes_write_once(str(path.with_name("result.json")), _result_payload(result))
 
 
 if __name__ == "__main__":
