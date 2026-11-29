@@ -19,6 +19,7 @@ from .models import (
     OperationStoreConfig,
     ProcessIdentity,
     ProcessObservation,
+    ProducedCompletionReason,
     SpawnFailure,
 )
 from .native_chain_models import NativeChainFence, NativeChainTerminal
@@ -139,7 +140,7 @@ def require_closed(node: ChainNode, adoption: ResumeAdoption | None) -> None:
         node.record.native_resume_admission is None
         or adoption is not None
         or node.completion.outcome != "pre_dispatch_failure"
-        or node.completion.reason != "native_resume_spawn_failed"
+        or node.completion.reason != ProducedCompletionReason.NATIVE_RESUME_SPAWN_FAILED.value
     ):
         raise ValueError("resume_no_trusted_terminal")
 

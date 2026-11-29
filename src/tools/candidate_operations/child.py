@@ -24,6 +24,7 @@ from .models import (
     HostPlacementEvidence,
     OperationFailure,
     OperationRecord,
+    ProducedCompletionReason,
 )
 from .native_chain import execute_native_chain
 from .native_resume_execute import execute_native_resume
@@ -44,25 +45,25 @@ def execute(path: Path) -> int:
     publish(path / "process.json", current_identity(record))
     entered = False
     native_completion: Completion | None = None
-    pre_dispatch_reason = "runtime_binding_failed"
+    pre_dispatch_reason: ProducedCompletionReason = ProducedCompletionReason.RUNTIME_BINDING_FAILED
     try:
         if runtime_identity() != record.runtime:
             raise ValueError("operation runtime binding changed")
         if is_queued(path):
-            pre_dispatch_reason = "host_queue_failed"
+            pre_dispatch_reason = ProducedCompletionReason.HOST_QUEUE_FAILED
             cancel = cancel_probe(path, record)
             if wait_for_placement(path, record.submission.request_id, cancel) is None:
-                pre_dispatch_reason = "cancelled_while_queued"
+                pre_dispatch_reason = ProducedCompletionReason.CANCELLED_WHILE_QUEUED
                 raise _LeftQueue
         elif os.path.lexists(path / PLACEMENT_FILE):
             # An interrupted spawn or a dead submitter may have removed the entry.
-            pre_dispatch_reason = "host_reservation_unconfirmed"
+            pre_dispatch_reason = ProducedCompletionReason.HOST_RESERVATION_UNCONFIRMED
             confirm_reservation(path, record)
         if (
             record.submission.kind == "candidate"
             and record.submission.reusable_preparation is not None
         ):
-            pre_dispatch_reason = "reusable_preparation_failed"
+            pre_dispatch_reason = ProducedCompletionReason.REUSABLE_PREPARATION_FAILED
             verify_reusable_operation(record.config, record.submission)
         if record.submission.kind == "native_chain":
             native_completion = execute_native_chain(record, path)
@@ -71,7 +72,7 @@ def execute(path: Path) -> int:
         else:
             if isinstance(record.submission, SEEDED_SUBMISSIONS) and record.run_seed is None:
                 # Only admission binds a seed; the child never generates a second one.
-                pre_dispatch_reason = "run_seed_missing"
+                pre_dispatch_reason = ProducedCompletionReason.RUN_SEED_MISSING
                 raise MissingRunSeed("operation record has no admitted run seed")
             entered = True
             if record.submission.kind == "prepare":
@@ -115,15 +116,15 @@ def execute(path: Path) -> int:
                 request_digest=record.request_digest,
                 outcome="native",
                 receipt_digest=native[1],
-                reason="native_terminal",
+                reason=ProducedCompletionReason.NATIVE_TERMINAL.value,
             )
     except (Exception, KeyboardInterrupt) as error:
         if (
-            pre_dispatch_reason == "host_reservation_unconfirmed"
+            pre_dispatch_reason == ProducedCompletionReason.HOST_RESERVATION_UNCONFIRMED
             and isinstance(error, OperationFailure)
             and error.detail.code == "ledger_busy"
         ):
-            pre_dispatch_reason = "host_reservation_busy"
+            pre_dispatch_reason = ProducedCompletionReason.HOST_RESERVATION_BUSY
         if record.submission.kind in {"prepare", "prepare_reusable"}:
             logging.getLogger(__name__).exception("Preparation operation failed")
         # Do not serialize exception messages: arbitrary plugins can include credentials.
@@ -131,7 +132,11 @@ def execute(path: Path) -> int:
             operation_id=record.submission.request_id,
             request_digest=record.request_digest,
             outcome="unknown" if entered else "pre_dispatch_failure",
-            reason="native_outcome_unresolved" if entered else pre_dispatch_reason,
+            reason=(
+                ProducedCompletionReason.NATIVE_OUTCOME_UNRESOLVED
+                if entered
+                else pre_dispatch_reason
+            ).value,
         )
     if native_completion is not None:
         publish(path / "completion.json", native_completion)

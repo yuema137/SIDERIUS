@@ -7,7 +7,7 @@ from core.native_writer.resume import reservation_name
 from core.native_writer.state import state_directory
 from tools.native_chain.observation import NativeChainEvidence
 
-from .models import OperationRecord, OperationSnapshot
+from .models import OperationRecord, OperationSnapshot, ProducedCompletionReason
 from .native_chain_models import NativeChainContinuation, NativeChainObservation
 from .native_chain_read import chain_context, chain_evidence, chain_seed, chain_state
 from .native_resume_lineage import ChainLineage, read_lineage
@@ -119,7 +119,8 @@ def read_resume_chain(record: OperationRecord) -> OperationSnapshot:
         else "adopted"
         if lineage.adoptions and lineage.adoptions[-1] is not None
         else "no_child"
-        if head.completion is not None and head.completion.reason == "native_resume_spawn_failed"
+        if head.completion is not None
+        and head.completion.reason == ProducedCompletionReason.NATIVE_RESUME_SPAWN_FAILED.value
         else "reserved"
     )
     return OperationSnapshot(

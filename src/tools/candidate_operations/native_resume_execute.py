@@ -8,7 +8,7 @@ from core.native_writer.resume import adoption_name, locked_registered_writer, r
 from tools.native_chain.resume_checks import verify_baseline
 from tools.workspace_sandbox.runner import ObservedSpawnFailure, run_observed
 
-from .models import Completion, OperationRecord
+from .models import Completion, OperationRecord, ProducedCompletionReason
 from .native_chain import publish_chain_terminal, sandbox_profile
 from .native_resume import review_locked
 from .native_resume_models import reservation_for
@@ -79,7 +79,7 @@ def execute_native_resume(record: OperationRecord, path: Path) -> Completion:
                 operation_id=record.submission.request_id,
                 request_digest=record.request_digest,
                 outcome="pre_dispatch_failure",
-                reason="native_resume_spawn_failed",
+                reason=ProducedCompletionReason.NATIVE_RESUME_SPAWN_FAILED.value,
             )
         return publish_chain_terminal(record, path, supervision)
     except (Exception, KeyboardInterrupt):
@@ -87,7 +87,7 @@ def execute_native_resume(record: OperationRecord, path: Path) -> Completion:
             operation_id=record.submission.request_id,
             request_digest=record.request_digest,
             outcome="unknown" if uncertain else "pre_dispatch_failure",
-            reason="native_resume_supervision_unresolved"
+            reason=ProducedCompletionReason.NATIVE_RESUME_SUPERVISION_UNRESOLVED.value
             if uncertain
-            else "native_resume_admission_failed",
+            else ProducedCompletionReason.NATIVE_RESUME_ADMISSION_FAILED.value,
         )
