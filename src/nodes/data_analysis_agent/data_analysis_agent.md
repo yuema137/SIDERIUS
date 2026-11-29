@@ -176,6 +176,20 @@ iteration's registry before publishing a new immutable snapshot; it never
 mutates the prior registry. Standalone callers may pass the same typed ref
 directly.
 
+The low-level `promote_generated_program` helper accepts `existing=None` for
+an initial promotion. Otherwise, `existing` must be an unchanged snapshot
+verified by `load_generated_skill_registry` with its executable content already
+in the destination `registry_root`. For a snapshot from another root, first use
+`import_generated_skill_registry_snapshot(..., destination_root=registry_root)`,
+which verifies and copies that content. An unchanged snapshot returned by a
+preceding successful promotion in the same root may also be passed to the next
+promotion. In every case, its referenced executable content must remain available
+in that root. The helper verifies and copies the newly promoted program; it does
+not verify arbitrary prior registry instances. Constructing a Pydantic model or
+recomputing its hashes does not establish executable verification: load/import
+remain the verification boundaries for externally supplied snapshots. These
+caller prerequisites grant no additional trust to generated code.
+
 ### Literal values and metadata in the human report
 
 `agent.data_analysis.rendering.render_report_markdown` owns `report.md`
