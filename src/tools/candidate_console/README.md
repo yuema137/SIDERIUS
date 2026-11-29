@@ -604,31 +604,41 @@ without editing console.json; its `projects/` folder cannot be a task data input
    limits requires an appropriate task choice configured outside the browser.
 3. **Prepare** captures that version into `runs/<UUID>/inputs/`; `workspace/`
    remains absent. Preparation is offline and does not need provider keys.
-   **Check status** or **Monitor preparation** shows its outcome; it does not launch
-   a candidate.
-4. When the result is **prepared**, **Open prepared run**, then **Review capture**.
-   Runs prepared through Python or CLI can also be selected under **Prepared run**.
-   Leave **Seed** under **Optional settings** blank to generate and record one, or
-   supply your own. Check model routes and credential readiness: this checks key
-   names in the configured file, not provider authentication or reserved resources.
-   If the console asks for host resources, declare them before review; changing
-   that reservation requires another review.
-5. **Launch captured run** explicitly starts Propose → Implement → Validate and,
+   The page reads its status automatically while Run is visible and connected.
+   You can choose **Watch in Monitor** for more detail; preparation does not
+   launch a candidate.
+4. When the result is **prepared**, **Open prepared run**.
+   For runs prepared through Python or CLI, expand **Run an earlier prepared run instead**,
+   select the **Prepared run**, then **Open this prepared run**.
+   Before review, leave **Seed** under **Optional settings** blank to generate and
+   record one, or supply your own. If the console asks for host resources, declare
+   them now. Then **Review prepared run** and inspect the returned model routes and
+   credential readiness: this checks key names in the configured file, not provider
+   authentication or reserved resources. Changing the seed or a reviewed host
+   reservation requires another review.
+5. **Launch run** explicitly starts Propose → Implement → Validate and,
    when declared, native Tune. It may call paid APIs and use training resources.
-   Open **Monitor operation** for its outcome; prepared inputs do not establish
+   Choose **Watch in Monitor** for its outcome; prepared inputs do not establish
    accepted validation or scientific success. Later source edits do not alter it.
 
 An older version leaves the current `workflow.py` untouched. Review its name and
 short SHA-256; a missing or damaged recovery copy refuses preparation.
-**Prepare the current version** returns to step 1 with **Latest saved** selected.
+**Prepare the current version instead** returns to the Run page's first step with
+**Latest saved** selected; it does not start preparation automatically.
 For a failed step, read its cause and open Monitor for logs. Preparation's native
 log is `inputs/preparation/worker.log`; parent-process errors are in the operation
-log. Fix the cause, then **Start over**. A failed, stopped or timed-out run cannot
-resume; a clean paused loop can be reviewed in Monitor as a new segment of the
+log. After a failed preparation, use **Start over** when offered. For a finished
+candidate, use its offered next action, such as **Start another run**; a definite
+pre-admission refusal may offer **Discard refused launch and review again**.
+These actions do not stop work. Keep an unconfirmed request's UUID rather than
+starting another run. A failed, stopped or timed-out run cannot resume; a clean
+paused loop can be reviewed in Monitor as a new segment of the
 same run ([Python/CLI controls](../candidate_operations/README.md#stop-pause-or-resume-a-research-loop)).
 
-Keep the same operation UUID after a lost response or reconnect; **Check status**
-or an offered retry uses that request. The browser saves preparation and launch
+Keep the same operation UUID after a lost response or reconnect. The page reads
+status automatically while Run is visible and connected; **Watch in Monitor**
+opens that operation. An offered **Retry same preparation** or **Retry same launch**
+reuses its retained request. The browser saves preparation and launch
 intents before dispatch; storage failure blocks sending. Source changes never
 remove an unresolved intent. Wait for confirmed process exit or launch failure
 before dismissal/new work; only an initial definite refusal before admission can
@@ -915,7 +925,8 @@ specifying final epochs. Outer candidate timeout remains seconds.
 
 Review shows inherited values and supplied parameter rules. Edit advanced controls
 and rules in Source; unrelated inspector changes preserve them. Review and Save,
-then use **New run** and **Launch captured run** as described above. Each capture
+then follow **Run** above to prepare the saved source, **Review prepared run** and
+**Launch run**. Each capture
 keeps its own settings; edits affect future captures.
 
 External Health configuration files are not captured by reusable training.
