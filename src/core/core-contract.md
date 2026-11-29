@@ -33,6 +33,17 @@ what a task means — task semantics live in
 | `runtime_control/campaign.py` | typed C12 validation-campaign matrix, measured cell records, pairwise plans, and campaign verdicts |
 | `committed_digests.py` · `memory_probe.py` · `inference_defaults.py` · `scientific_authority.py` | single-purpose authorities (read their docstrings) |
 
+`runtime_control.bootstrap.production_dependencies(measurement_capability=...)`
+binds the caller's supplied capability as the default for its real launch
+self-test, using the same value as the bootstrap dataset step. The public
+`run_bootstrap` sequence still invokes injected launch callbacks with only
+`require_probe_runner=True`; existing keyword-only callbacks need no capability
+parameter. Calling the factory-created launch dependency directly may explicitly
+override its capability keyword. An absent or unavailable capability still makes
+bootstrap refuse at the dataset step; a failing final self-test still refuses
+readiness. This is public library wiring, not qualification of an application
+entrypoint or a promise that a real environment can measure or fit a candidate.
+
 ## Inputs
 
 Workspace paths and run names; the environment overrides named above; the

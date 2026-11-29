@@ -38,6 +38,7 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable
+from functools import partial
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -620,6 +621,7 @@ def production_dependencies(
         run_probe=_run_probe,
         discover_device=discover_active_device_record,
         build_observations=_build_observations,
-        launch_self_test=run_launch_self_test,
+        # Share the caller capability without changing the injected callback signature.
+        launch_self_test=partial(run_launch_self_test, capability=measurement_capability),
         device_vram_gb=probe_device_vram_gb,
     )
