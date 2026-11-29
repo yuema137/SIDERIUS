@@ -465,92 +465,58 @@ independently.
 
 ## Choose shared settings in the browser
 
-The **Settings** page chooses, for every task at once, the model profile, an
-advice file and each task's data folder. It only offers what the operator listed
-in `console.json` (`llm_profiles`, `advice_files`, `data_roots`) or saved in the
-workspace library, so the browser never types a server path.
+The **Settings** page chooses a shared model profile and each task's data folder.
+A task's explicit values in `console.json` take priority; workflows keep their own
+values. This page is separate from the header's browser-only display settings.
 
-1. Open **Settings** and connect. The page says which server holds the folders:
-   paths are on the machine running the console, not on your computer.
-2. Under **Models**, pick a profile. Tasks whose `console.json` entry sets
-   `llm_config_file` keep their own; the page only fills values that
-   `console.json` leaves out. A workflow's own values are used for that workflow.
-   Each profile lists the provider key names it needs (never their values);
-   **Show routes** lists which provider and model each step uses. To add a
-   profile, choose **Import from this computer…** and pick a JSON profile; the
-   console checks it first and refuses a misspelled key without saving anything.
-3. Under **Advice**, pick a file or **None**. The choice is only saved for
-   now: no run uses it, and each workflow keeps the advice written in it.
-   **Import from this computer…** accepts an advice file in the command-line
-   format, including one you exported earlier. Each file lists which steps it
-   advises; keys that workflows cannot use yet (`interpret`, `analysis`,
-   `mindset`) are marked.
-4. Under **Data folder**, choose a data root for a task, open subfolders, and
-   select **Use <folder>**. Links are shown but cannot be selected. A task whose
-   `console.json` sets `data_root` shows "Set in console.json" instead.
-5. Select **Save settings**. Success reads "Saved; active after server
-   restart". Restart the `serve` command to use the new values; until then the
-   page lists what is saved but not yet active. If another console saves first,
-   your stale save is refused; reload the settings and apply your changes again.
-   **Values in effect** shows each
-   value the running console uses, where it comes from and its server path.
+1. Open **Settings** and connect. Folders are on the console server, not on your
+   computer. **Values in effect** shows what the running server uses and where
+   each value comes from; new-run reviews show these origins too.
+2. Under **Models**, choose a profile. Each card names the provider keys it needs,
+   never their values; **Show routes** lists each step's provider and model.
+   **Import from this computer…** checks a profile before adding it to the server's
+   library. Select the imported file, then save your choice.
+3. Under **Data folder**, choose a root and subfolder, then **Use <folder>**.
+   Only operator-approved locations are offered; links cannot be selected.
+   A task with its own `data_root` shows **Set in console.json** instead.
+4. Under **Advice**, choose a file or **None**, or import a command-line advice file.
+   This choice is stored only: runs still use the advice written in each workflow.
+5. Select **Save settings**, then restart the `serve` command. Until restart, the
+   page shows **Saved; active after server restart** and lists pending changes;
+   the running server keeps its active values. If another writer saved first,
+   choose **Reload** and apply your changes again.
 
-Saving and importing need `"global_settings": {"browser_writable": true}` in
-`console.json` (`init` writes it); otherwise the page is read-only. Imported
-files are copied to `library/llm/` or `library/advice/` on the server under a
-name that ends in the first 12 hex characters of their SHA-256. Importing the
-same file again reuses that copy; library files are never replaced or deleted.
-If someone else saved in the meantime, the page says so; select **Reload** and
-choose again. A choice that would fail `check`, such as a folder that no longer
-exists, is refused with the reason and nothing is written. If
-`settings/global_settings.json` itself becomes unusable, the page says why: run
-`chmod 600` on it if its permissions changed, or fix or restore it; when it is
-readable but invalid, you can also choose values and **Save** to replace it.
-**Workspace** lists missing workspace folders and, when `init` can create them,
-the command to run on the server.
+Saving, importing and exporting require `"global_settings": {"browser_writable":
+true}` in `console.json`; otherwise the page is read-only. Invalid choices are
+refused. For an unusable settings file or missing workspace folders, follow the
+page's repair guidance; **Workspace** shows an init command when it can help.
+Imports never replace or delete library files. The
+[Settings contract](settings-page-contract.md#settings-page-and-routes) describes
+file checks, recovery, shared-writer rules and the detailed API.
 
 ### Copy a workflow's model profile and advice to files
 
-On **Settings**, **Export a workflow** copies three plain files into
-`siderius_workspace/exported_configs/<export name>/` on the server:
+**Export a workflow** writes plain files on the server under
+`siderius_workspace/exported_configs/<export name>/`:
 
-| File | What it is | What reads it |
-| --- | --- | --- |
-| `llm.json` | the model profile the selected task uses | the command-line `--llm_config` |
-| `advice.json` | the advice written in the workflow itself (proposal, implementation, validation and tuning advice), in the command-line advice format | the command-line `--advice` |
-| `workflow.py` | the workflow exactly as last saved in Workflow | no command-line flag; keep it as a record or copy it into an editor project |
+| File | Use |
+| --- | --- |
+| `workflow.py` | The workflow exactly as last saved; keep it as a record or copy it into an editor project. |
+| `llm.json` | The selected task's active model profile, for `--llm_config`. |
+| `advice.json` | The workflow's own advice, for `--advice`; omitted when it has none. |
 
-A workflow without advice of its own gets no `advice.json`. Credentials, the
-console token and the credential file path are never exported. The export uses
-the values the running console uses; settings saved since the last restart are
-not included.
+1. Choose the experiment setup, task and an unused export name, then **Export**.
+2. Check the server location in the success message. **Download** saves a file to
+   this computer; exporting alone leaves it on the server.
+3. To use the profile and advice in a command-line run, pass those files as shown
+   in [your first run](../../../docs/getting-started/first-run.md).
 
-1. Choose the project, the task and an export name, then select **Export**.
-2. Success reads "Exported to exported_configs/<name> on the server", followed by
-   one **Download** button per file. Downloads save the files to this computer.
-3. On the server, pass the files to a command-line run in place of your own
-   paths, for example (the other flags are those of
-   [your first run](../../../docs/getting-started/first-run.md)):
-
-   ```bash
-   bash scripts/launch/run_chain.sh \
-       --llm_config /absolute/project/siderius_workspace/exported_configs/my-export/llm.json \
-       --advice /absolute/project/siderius_workspace/exported_configs/my-export/advice.json \
-       ...
-   ```
-
-An export name that is already used is refused with a free name to try; exports
-are never overwritten. The export is also refused when the saved workflow
-changed on disk while you exported, when it does not parse, or when the task's
-model profile would be refused by `--llm_config`; the message identifies the failed
-step. Profile and advice parsing failures show a safe error category. Check the
-console server diagnostic log for details; advice errors also list the supported
-keys and required value format.
-Exporting needs the same `browser_writable` setting as saving.
-
-When you review a new run on the **Run** page, the details also say where the
-model profile and data folder come from: `console.json`, this Settings page, or
-the workspace folders.
+Export uses the running server's active settings, excluding settings pending a
+restart, and the saved workflow, excluding unsaved edits. It does not add the
+configured console credentials, token or credential-file path to the export.
+Existing export names are never overwritten. A changed or invalid saved workflow
+or invalid profile/advice is refused; the server log has diagnostic details.
+Saving and exporting do not launch a run.
 
 ## Edit existing circuit connections
 
