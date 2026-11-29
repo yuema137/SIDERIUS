@@ -334,82 +334,15 @@ A successful data command ends with `Data ready in .../data/NAME`.
    **Launch candidate**, which starts code execution and may call paid APIs.
    Native Prepare generates its configured candidate independently of the declaration
    selected in Workflow. Preparation never launches automatically.
-7. To observe an existing operation, choose **Monitor** and select it under
-   **Recent operations** (operations this console admitted, newest first), or
-   enter its complete operation UUID (Settings › Show advanced tools). You can also open a link such as
-   `http://127.0.0.1:8740/#monitor/22222222-2222-4222-8222-222222222222`
-   (replace the example UUID), then Connect. No task or editor project selection
-   is needed. After connecting, the optional remembered ID is labelled **Last opened
-   on this browser for this operations store**. Switching to another operations store
-   restores that store's remembered ID, if any. An explicit UUID link takes precedence;
-   the remembered ID is separate from the Recent operations list. Expand Operation facts, Reported
-   token table, or Activity and logs when needed. When a workflow run has
-   finished, **Workflow training results** shows the tuner report of each
-   verified iteration separately; it never combines or ranks iterations.
-   **Train & tune node execution** only says the node ran; **Train & tune outcome**
-   says what training achieved, for example "No tuning round completed: 0
-   completed tuning rounds in 9 attempts …" when every attempt was refused or failed.
-   If the environment refused training, the outcome also shows its recorded reason.
-   Failed runs name the failing phase when it was recorded. Loop progress counts
-   completed iterations; an iteration that failed during proposal does not count.
-   A running authored research loop shows **Stop at next boundary**: the current
-   iteration finishes, and status says stopped only once the native receipt does.
-   **Pause at next boundary** works the same way; a paused loop can be reviewed and
-   resumed, optionally with your advice, as a new segment of the same run, which
-   shows its own results. To finish at that pause, choose **End loop here** and
-   confirm. Completed results are kept. End can still be available when Resume
-   is refused; it requires the paused worker to have finished cleanly and no
-   active or uncertain successor. If End is refused, its message explains the
-   check that failed.
-   A loop ended early by a declared stop condition says why, in plain words.
-   A condition set to **Pause and ask me** pauses the loop instead and reads
-   "Waiting for your input", followed by what was met, for example "No improvement
-   for 3 iterations (best 0.81 at iteration 4, higher is better). Paused after iteration 7 of 12."
-   Check the per-iteration results, then choose **Review resume** and **Resume loop**
-   to continue with the next iteration. After **Review resume** you can type advice for
-   the next iterations (up to 4000 characters). Their proposal step receives it, and it
-   replaces any advice an earlier resume gave. The box starts with this segment's
-   advice. Leading and trailing whitespace is removed; joiners used in multilingual
-   words and emoji are supported. The box locks once you select **Resume loop**, so
-   a retry sends the same text. A definite refusal before the run is accepted unlocks
-   it; review again, then edit and retry. If an earlier saved request has different
-   advice, the console shows that advice and asks you to select **Resume loop** again
-   before retrying it.
-   The resumed segment then shows "Resumed with your advice: …". If you pressed Stop while it was waiting, the run
-   cannot continue and no Resume is offered.
-   **Resume under a shared host ledger.** A host ledger (the `host_ledger` entry in
-   `console.json`, see [Credentials](#credentials)) makes every run reserve host
-   resources (GPU, GPU memory, host memory, CPU slots) before it starts. A loop
-   whose first run declared no host resources needs a reservation for the resumed
-   segment (the new part of the run that Resume starts):
-   1. Choose **Review resume**. It is refused with "the loop's first run declared no
-      host resources", and **Declare host resources for the resumed segment** appears.
-   2. Tick it and enter what the segment needs, with the same fields as on **Run**.
-   3. Choose **Review resume** again. Success: the summary ends with "Host resources:
-      Reserves …" listing what you entered, and **Resume loop** appears. A value
-      that is missing or invalid shows "Resume review not sent: …" and nothing is
-      sent. Changing a value after the review shows "Host resources changed. Review
-      again before resuming." and hides **Resume loop** until you review again.
-   A loop whose first run declared host resources reuses them: the review asks for
-   nothing, and the fields never appear.
-   A loop with a judge stop condition lists each judge decision under it, with
-   the judge's own reason when the call decided.
-   To stop a running candidate now, press **Stop run** and confirm. The run
-   ends within about 1.5 seconds (half a second to notice, then up to one second
-   before it is force-killed), including a model call in progress. It cannot be
-   resumed and produces no candidate result; files written so far stay in the run
-   folder. A call that was in flight may still be billed without appearing in the
-   token report. The page says "Stopping the run…" until the native receipt reads
-   `cancelled`, then "Run stopped." If the console loses contact with the server,
-   the line starts with "Last observed:". The Run page shows the same button for
-   a retained candidate whose last checked status is active.
-   Configured **Recorded examples** appear in Monitor. They show verified
-   proposal, implementation, validation and reported-token evidence only; they
-   are not live operations, training results, scientific scores or billing
-   records. Configure `recorded_examples` only for fixed canonical workspaces
-   under `operation_store.candidate_roots`, with the expected native run ID.
-   The view has no operation import or execution controls, and a missing saved
-   source is shown as unavailable.
+7. To observe an admitted operation, choose **Monitor**, select **Recent operations**
+   or enter its complete UUID (Settings › Show advanced tools), then Connect.
+   A direct `#monitor/<UUID>` link needs no task or editor selection. An explicit
+   link takes priority over this browser's last-opened ID for the same store.
+   Read the observation time and result before acting. **Workflow training results**
+   separates verified iterations; completion does not by itself mean training or
+   scientific success. For logs, usage and the controls available to that operation,
+   follow [Monitor reported usage](#monitor-reported-usage). Disconnecting does not
+   stop work; Stop/Pause/Resume requests need the confirmations described there.
 8. To author a configured declaration, choose **Workflow**. Select a node
    to inspect its supported bindings. With **Show advanced tools** on, expand
    **References** for task and external locations, or **Advanced source** for
@@ -849,38 +782,82 @@ supported there. A JSON credential file cannot be sourced by a shell.
 
 ## Monitor reported usage
 
-The table groups provider reports by requested and served model. A missing field
-shows **Unavailable**; a known value shows its reported sum and any missing-row
-count. Partial or stale observations remain labeled. These are observed provider
-reports; missing or unrecorded usage may exist, so the table does not establish
-complete billing. Preparation has no applicable token table. Known operation IDs
-can be read even when the current task choices differ; the admitted operation
-store configuration must still match. Direct candidate runs without an operation ID use the
+Monitor shows what the console last verified about an admitted operation. Select
+it from **Recent operations** or open its UUID link, then Connect; no task or
+editor selection is needed. The list belongs to this operations store, not every
+run folder on disk. An explicit UUID link takes priority over the remembered ID.
+
+1. Read the outcome and observation time. **Last observed** means the view is stale,
+   not that work stopped. A result can be available while its worker is finishing;
+   an unknown outcome remains unresolved. **Final status** labels an observed
+   operation that ended, with its process exited and no finishing work reported;
+   paused observations can still read **Current status**. Logs are read afterward.
+   Automatic polling stops after a terminal observation once the server reports
+   the log missing or all its reported bytes have been read.
+2. Expand **Workflow training results**. Each verified iteration has its own
+   **Train & tune node execution** and **Train & tune outcome**: a node can run
+   without completing a tuning round. Failed proposal attempts do not count as
+   completed iterations; skipped nodes were not run. Iterations are never combined
+   into a score or ranked against each other here.
+3. Check the reported metric and direction, rounds, attempts, best and best valid
+   scores and any ranking refusal. Missing evidence is **Unavailable**, not zero.
+   Validity comes from the native Health/report rules; finishing a process is not
+   proof of scientific success. Monitor does not show every per-attempt Health
+   check: inspect the [native outputs](../candidate_worker/README.md) for details
+   and [training settings](#edit-reusable-training-settings) for result standing.
+
+Use only the controls the server offers for this operation:
+
+| Control | What happens |
+| --- | --- |
+| **Stop at next boundary** | Records a request to end the loop after its current iteration; wait for the receipt. |
+| **Pause at next boundary** | Requests a pause after the current iteration. Only a confirmed clean pause can be resumed. |
+| **Review resume**, then **Resume loop** | Starts the next iteration in a new segment of the same run, with its own operation UUID. |
+| **End loop here** | Ends an eligible clean paused tail and keeps completed results; it cannot resume afterward. |
+| **Stop run** | Requests cancellation of an eligible queued or active candidate; confirm and wait for the observed outcome. |
+
+A declared **Pause and ask me** condition reads **Waiting for your input**, with
+what triggered it. Review the results before **Review resume**. You may enter
+advice for later proposals (up to 4000 characters); it replaces earlier resume
+advice. Once sent, the text locks so a retry uses the same request. A definite
+pre-admission refusal lets you review and edit again; an unconfirmed result keeps
+that UUID and advice. Edit only the offered advice or declared host-resource fields,
+reviewing again when the page requires it. Resume does not edit the run's captured
+source or dataset bindings.
+
+If a shared host ledger asks for a resumed segment's resources, tick **Declare
+host resources for the resumed segment**, enter them, then **Review resume** again.
+A root that declared resources reuses them; changing a reviewed reservation needs
+another review. End can be offered even when Resume is refused, but an active or
+uncertain successor still blocks it. The page shows each recorded judge decision
+with its reason. A request acknowledgement means recorded, not stopped or paused;
+the receipt decides which action took effect.
+
+**Stop run** is separate from the graceful boundary controls. For an active
+candidate, confirmation warns that it cannot resume, produces no candidate result
+and keeps files written so far. An in-flight model call may still be billed without
+appearing in the token report. Wait for **Run stopped** or the actual final outcome;
+there is no guaranteed wall-clock completion time. Failed, timed-out, stopped and
+cancelled runs are not resumable pauses. Native chains have no console Stop/Resume controls.
+Closing the page, tunnel or server does not cancel admitted work. Host reboot
+recovery and public hosting are not supported by this console.
+
+The token table groups provider reports by requested and served model. Known zero
+stays zero; missing fields are **Unavailable**, with partial/stale and missing-row
+labels retained. Reports can be missing, so this is not complete billing.
+Preparation has no applicable token table. Native parent and continuation IDs show
+the same cumulative usage: do not add them. Token reads do not revalidate scientific
+results. Direct candidate runs without an operation UUID use the
 [native Python reader](../candidate_worker/README.md).
 
-For native chains, parent and continuation IDs show the same cumulative usage;
-do not add their tables together. Expand the table details for the identity source
-and limitations. Token monitoring does not reread scientific result files, and its
-counts do not establish scientific validity or complete billing.
-
-Closing the page, tunnel or HTTP server does not cancel an admitted operation.
-A disconnected view is stale, not stopped. Native timeouts and sandbox cleanup
-still apply; host reboot recovery, cancellation and public hosting are unsupported.
-An `unknown` outcome requires investigation and blocks new admission. Only one
-operation occupies a store at a time; a completed operation can briefly be
-finishing while its wrapper exits.
-
-Logs are private operator data and can contain sensitive output from trusted
-plugins. Review and launch require an unchanged preparation matching exactly one
-configured task; changing configuration requires restart and can require a fresh
-preparation. See the [console contract](console-contract.md) for the Python/API
-interface, security boundary and qualification commands.
-
-To edit an ordinary workflow declaration alongside a coding agent, configure the
-optional [Workflow Editor](../workflow_authoring/README.md). It has its own source
-review/save flow. Saving changes the source available to a subsequent New run;
-it never changes an existing captured run.
-Existing console configurations need no editor project to monitor operations.
+**Activity and logs** contains private operator output, shown as written rather
+than redacted; trusted plugins may print sensitive data. Failed operations may
+name their failing phase or a cause from the log. Configured **Recorded examples**
+are read-only candidate validation evidence, not live operations, training results,
+scientific scores or billing records, and have no execution controls.
+For request, refusal, polling and recovery details, use the
+[Monitor contract](monitor-page-contract.md). Existing configurations need no
+editor project to monitor known operations.
 
 ## Trial and Formal training
 
