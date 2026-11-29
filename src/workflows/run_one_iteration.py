@@ -2062,8 +2062,9 @@ def _run_bound_iteration(
         print()
         print("=" * 60)
         print(
-            "[CHAIN] No models passed gates this iteration. "
-            "Writing manifest and exiting gracefully to allow chain to continue."
+            "[CHAIN] NO MODEL ARTIFACT SELECTED FOR THIS ITERATION (status=no_records)\n"
+            "This iteration's manifest selects no model output for handoff.\n"
+            "Exit 0 permits chain continuation; it does not mark a completed iteration."
         )
         print(f"  Iteration  : {args.start_iteration}")
         print(f"  Manifest   : {os.path.join(iter_dir, 'manifest.json')} (status=no_records)")
