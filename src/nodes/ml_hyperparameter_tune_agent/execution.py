@@ -1205,36 +1205,18 @@ def _evaluate_secondary_metrics(
     )
 
 
-def _run_local_evaluation_phase(
+def _run_local_inference_phase(
     bindings: RunBindings,
     prepared: PreparedAttempt,
     identity: AttemptIdentity,
     stage: AttemptStage,
-    *,
-    train_time: Any,
-) -> EvaluationPhaseEvidence | AttemptExecution:
-    """Execute the original local inference, scoring and Health path in order.
-
-    Return early attempt decisions unchanged. The caller owns output cleanup and
-    common result interpretation, including on raised failures.
-    """
+) -> tuple[dict[str, Any], float] | AttemptExecution:
+    """Run local inference through admission and retain early attempt decisions."""
     agent_input = bindings.agent_input
-    anchor_map_data = bindings.anchor_map_data
     expert_advice_str = bindings.expert_advice_str
     file_index = bindings.file_index
-    # Step 12 / PR-12d (F-12d-5): this phase now reads the run's NAMING
-    # authority, which is always present, rather than reaching through the
-    # OPTIONAL deliverable spec for it. The spec itself has no consumer
-    # here.
-    run_deliverable_naming = bindings.run_deliverable_naming
-    run_metric = bindings.run_metric
-    run_secondary_metrics = bindings.run_secondary_metrics
     run_name = bindings.run_name
-    run_profile = bindings.run_profile
     sandbox = bindings.sandbox
-    workspace = bindings.workspace
-    active_params = prepared.active_params
-    eval_sample_set = prepared.eval_sample_set
     exp_id = prepared.exp_id
     hypothesis = prepared.hypothesis
     model_type = prepared.model_type
@@ -1290,6 +1272,51 @@ def _run_local_evaluation_phase(
         )
         print(f"  Saved error record: {error_record['status']}")
         return AttemptExecution.next_attempt()
+
+    return inf_status, inference_time
+
+
+def _run_local_evaluation_phase(
+    bindings: RunBindings,
+    prepared: PreparedAttempt,
+    identity: AttemptIdentity,
+    stage: AttemptStage,
+    *,
+    train_time: Any,
+) -> EvaluationPhaseEvidence | AttemptExecution:
+    """Execute the original local inference, scoring and Health path in order.
+
+    Return early attempt decisions unchanged. The caller owns output cleanup and
+    common result interpretation, including on raised failures.
+    """
+    agent_input = bindings.agent_input
+    anchor_map_data = bindings.anchor_map_data
+    expert_advice_str = bindings.expert_advice_str
+    file_index = bindings.file_index
+    # Step 12 / PR-12d (F-12d-5): this phase now reads the run's NAMING
+    # authority, which is always present, rather than reaching through the
+    # OPTIONAL deliverable spec for it. The spec itself has no consumer
+    # here.
+    run_deliverable_naming = bindings.run_deliverable_naming
+    run_metric = bindings.run_metric
+    run_secondary_metrics = bindings.run_secondary_metrics
+    run_name = bindings.run_name
+    run_profile = bindings.run_profile
+    sandbox = bindings.sandbox
+    workspace = bindings.workspace
+    active_params = prepared.active_params
+    eval_sample_set = prepared.eval_sample_set
+    exp_id = prepared.exp_id
+    hypothesis = prepared.hypothesis
+    model_type = prepared.model_type
+    record_params = prepared.record_params
+    attempt_in_round = identity.attempt_in_round
+    round_index = identity.round_index
+
+    inference = _run_local_inference_phase(bindings, prepared, identity, stage)
+    if isinstance(inference, AttemptExecution):
+        return inference
+    inf_status, inference_time = inference
 
     stage.name = "scoring"
     print("[Step 3/3] Scoring...")

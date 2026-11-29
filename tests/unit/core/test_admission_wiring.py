@@ -323,7 +323,7 @@ def test_shared_phase_owner_is_reached_and_consumes_refusals():
     tree = ast.parse((TUNER_PACKAGE / "execution.py").read_text())
     for function, phase in [
         ("run_training", "training"),
-        ("_run_local_evaluation_phase", "inference"),
+        ("_run_local_inference_phase", "inference"),
     ]:
         fn = next(
             n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == function
