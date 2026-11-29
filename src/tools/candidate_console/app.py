@@ -53,7 +53,7 @@ def error_response(status: int, code: str, message: str) -> JSONResponse:
 # Route-local: ``kind`` is also raised by unrelated operation readers.
 LOOP_STOP_REFUSALS = {
     "kind": "Stop is available only for an authored candidate research loop",
-    "not_ready": "candidate loop has not claimed its workspace yet; read status and retry",
+    "not_ready": "candidate loop root inputs are unavailable; inspect status and evidence before retrying",
     "not_running": "candidate loop is terminal or not confirmed running; Stop was not recorded",
 }
 
@@ -68,12 +68,12 @@ OPERATION_CANCEL_REFUSALS = {
 
 LOOP_PAUSE_REFUSALS = {
     "kind": "Pause is available only for an authored candidate research loop",
-    "not_ready": "candidate loop has not claimed its workspace yet; read status and retry",
+    "not_ready": "candidate loop root inputs are unavailable; inspect status and evidence before retrying",
     "not_running": "loop segment is terminal or not confirmed running; Pause was not recorded",
 }
 LOOP_RESUME_REFUSALS = {
     "kind": "Resume is available only for an authored candidate research loop",
-    "not_ready": "candidate loop has not claimed its workspace yet; read status and retry",
+    "not_ready": "candidate loop root inputs are unavailable; inspect status and evidence before retrying",
     "loop_resume": (
         "operation is not an exited, cleanly paused loop segment that can continue, "
         "or it changed since review; read status and review again"

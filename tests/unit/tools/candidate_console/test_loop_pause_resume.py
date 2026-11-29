@@ -131,7 +131,10 @@ def test_pause_unknown_operation_is_404_and_non_loop_is_refused(console_config, 
             "not_running",
             "loop segment is terminal or not confirmed running; Pause was not recorded",
         ),
-        ("not_ready", "candidate loop has not claimed its workspace yet; read status and retry"),
+        (
+            "not_ready",
+            "candidate loop root inputs are unavailable; inspect status and evidence before retrying",
+        ),
         ("integrity", "native operation could not be verified"),
     ),
 )
@@ -198,6 +201,11 @@ def test_resume_refusals_are_fixed_409_on_review_and_submit(console_config, monk
     for response in (reviewed, submitted):
         assert response.status_code == 409
         assert response.json()["error"]["code"] == code
+        if code == "not_ready":
+            assert response.json()["error"]["message"] == (
+                "candidate loop root inputs are unavailable; "
+                "inspect status and evidence before retrying"
+            )
         assert "DO-NOT-ECHO" not in response.text and "/secret" not in response.text
 
 
