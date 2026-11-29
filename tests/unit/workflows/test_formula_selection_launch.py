@@ -240,3 +240,37 @@ def test_workflow_completed_history_uses_effective_metric(compose, workflow_env,
     assert results == outputs
     inputs = [call.args[0] for call in workflow_env["tune"].return_value.run.call_args_list]
     assert [item.current_run_best_formal_score for item in inputs] == [None, 0.7, 0.7]
+
+
+def test_workflow_completed_history_refuses_source_stamped_tuner_output(
+    compose, workflow_env, tmp_path
+):
+    """The real post-tuner fold must compare its output with the composed bound.
+
+    One iteration prevents a later interpretation from masking a missing bound
+    cross-check at this call site. The source stamp is internally consistent;
+    only its relationship to this workflow's effective metric is wrong.
+    """
+    from workflows.llm_config import TunerLLMConfig, WorkflowLLMConfig
+
+    composition = compose()
+    seed = _persisted(0.1, _effective(composition), "seed")
+    seed.task_composition_fingerprint = composition.semantic_fingerprint
+    source = tmp_path / "seed.json"
+    source.write_text(seed.model_dump_json())
+    output = _persisted(0.7, composition.metric.spec, "punet")
+    output.task_composition_fingerprint = composition.semantic_fingerprint
+    workflow_env["tune"].return_value.run.return_value = output
+
+    with (
+        bind_run_task_composition(composition, physical_data_root=str(tmp_path)),
+        pytest.raises(MetricIdentityConflictError, match="masked_mse"),
+    ):
+        model_exploration.run_workflow(
+            workspace=workflow_env["workspace"],
+            run_name="formula_wrong_stamp",
+            launch=WorkflowLaunchConfig(source_paths=[str(source)], max_iterations=1),
+            llm_config=WorkflowLLMConfig(tune=TunerLLMConfig(planner_strategy="native-timing-v1")),
+            task_composition=composition,
+        )
+    assert workflow_env["tune"].return_value.run.call_count == 1
