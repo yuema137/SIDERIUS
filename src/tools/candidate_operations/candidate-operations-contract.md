@@ -1416,7 +1416,7 @@ owns completed-body observation, the `stopped` receipt and evidence replay.
 `request_loop_pause(config, operation_id)` shares the Stop identity, configured-root
 and live-process admission. It writes the selected segment's immutable Pause marker;
 acknowledgement means requested, not paused. If required root request/launch inputs
-are unavailable and no contradictory native Completion proves their prior publication,
+are unavailable and no retained bound native Completion contradicts their absence,
 Pause (like Stop) and Resume review refuse with `not_ready`: inspect status and evidence
 before retrying. This includes legitimate partial first publication and unproven legacy
 state; it does not establish that the workspace was never claimed. A
@@ -1437,7 +1437,9 @@ paused/clean-supervision rules remain. No controls are repaired or republished.
 
 This root-only negative evidence cannot distinguish every historical deletion from
 startup: deleted controls without a retained bound native completion remain unproven.
-Successor-only evidence is not scanned or reconstructed. The raw display/receipt readers
+This is negative classification of a retained producer claim, not fresh verification of
+a native receipt or proof of the complete workspace history. Successor-only evidence is
+not scanned or reconstructed. The raw display/receipt readers
 retain their existing missing-input behavior.
 
 `review_loop_resume(config, predecessor_operation_id)` returns the selected verified

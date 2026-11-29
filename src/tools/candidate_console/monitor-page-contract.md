@@ -200,7 +200,7 @@ type, 256 KiB limit) and accepts only the empty JSON object. Success returns
 recorded, never that the loop stopped. The active body completes; the final
 iteration or a native failure may still end the loop first. Refusals: unknown
 operation 404; `kind` (not an authored candidate loop), `not_ready` (required root
-inputs are unavailable without positive publication proof) and `not_running`
+inputs are unavailable without contradictory retained evidence) and `not_running`
 (terminal or not confirmed running)
 409 with route-local fixed messages; `not_ready` asks the operator to inspect status and
 evidence before retrying and does not assert that the workspace was never claimed.
