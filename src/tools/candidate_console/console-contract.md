@@ -3083,13 +3083,13 @@ Typed-carrier provenance audit:
 | `AdviceArtifactError` | `workflows.advice` can contain unknown keys and nested parser/file errors; console adapters categorise rather than trust the carrier text. |
 | `AuthoringError` | `service`, task publication, node edits, source edits and version records: retain fixed policy/conflict/recovery guidance and explicit authored identifiers. Native `definition.draft.inspect_draft` now projects validator messages rather than `str(ValidationError)` input snapshots, also protecting draft and node-draft views. |
 | `TemplateRefusal` | `templates.import_template`: fixed unsupported-source guidance. |
-| `WorkspaceRefused` | `workspace.ensure_owned_directory` and init: fixed ownership/permission recovery with explicit paths and stat fields; package-copy forwarding is restricted to this typed carrier, while OSError is categorised. |
+| `WorkspaceRefused` | `workspace.ensure_owned_directory` and init: fixed ownership/permission recovery with explicit paths and stat fields. Package-copy and the top-directory setup/export adapters forward only this audited source. The latter use relative `projects`/`exported_configs` labels without synthesising chmod advice; setup retains its nothing-created suffix. OSError and export's other ValueError stay generic; nested causes are not rendered. |
 | `AddTaskRefused` | `add_task`, `example_bundle`: fixed planning/recovery text; generic inspection/copy/entry errors are categorised; custom exception names are not shown. |
 | `MissingConfigFile` | `config_errors`: configured resource field and path; existing name/path recovery guidance remains. |
 | launch policy / judge route | `validate_declared_policy` and `loop_judge.admit_judge_route`: fixed framework policy/budget/route guidance; no nested arbitrary cause is interpolated. |
 
 The exact AST baseline removes repaired raw projections and documents the narrow
-WorkspaceRefused forwarding statement; it is not an exemption for arbitrary typed
+WorkspaceRefused forwarding statements; it is not an exemption for arbitrary typed
 errors. HTTP/CLI sentinel tests live in `test_remaining_error_projections.py`.
 Authoring validation retains the validator's field/contract guidance, but omits
 Pydantic's input snapshot. No scientific defaults, prompt bytes, protected digest

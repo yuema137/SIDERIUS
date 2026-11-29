@@ -104,7 +104,7 @@ def _free_name(exports: int, name: str) -> str:
 def export(setups: SetupRegistry, workspace: Path, request: ExportRequest) -> ExportResult:
     from tools.workflow_authoring.service import AuthoringError, WorkflowAuthoring
 
-    from .workspace import ensure_owned_directory
+    from .workspace import WorkspaceRefused, ensure_owned_directory
 
     request = ExportRequest.model_validate_json(request.model_dump_json())
     config = setups.config
@@ -153,6 +153,8 @@ def export(setups: SetupRegistry, workspace: Path, request: ExportRequest) -> Ex
             exports = ensure_owned_directory(root, EXPORT_DIRECTORY, EXPORT_DIRECTORY)
         finally:
             os.close(root)
+    except WorkspaceRefused as error:
+        raise ExportRefused(409, "unavailable", str(error)) from None
     except (OSError, ValueError):
         raise ExportRefused(
             409, "unavailable", "exported_configs is unavailable, linked or not yours"
