@@ -189,9 +189,7 @@ def test_invalid_rate_refuses_before_absent_root_accounting(tmp_path, capsys, va
     from scripts.runtime.campaign_spend import main
 
     with pytest.raises(SystemExit) as refused:
-        main(
-            ["--root", str(tmp_path / "missing"), "--run-name", "run", f"--cost-per-mtok={value}"]
-        )
+        main(["--root", str(tmp_path / "missing"), "--run-name", "run", f"--cost-per-mtok={value}"])
     assert refused.value.code == 2
     captured = capsys.readouterr()
     assert "rate must be finite and nonnegative" in captured.err

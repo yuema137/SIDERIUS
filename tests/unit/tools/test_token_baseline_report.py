@@ -416,9 +416,7 @@ def test_invalid_rate_refuses_before_ledger_or_report(tmp_path, capsys, flag, va
     workspace = tmp_path / "missing-workspace"
     output = tmp_path / "unpublished"
     with pytest.raises(SystemExit) as refused:
-        main(
-            ["--workspace", str(workspace), "--output-dir", str(output), f"{flag}={value}"]
-        )
+        main(["--workspace", str(workspace), "--output-dir", str(output), f"{flag}={value}"])
     assert refused.value.code == 2
     captured = capsys.readouterr()
     assert "rate must be finite and nonnegative" in captured.err
