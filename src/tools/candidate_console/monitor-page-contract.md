@@ -524,11 +524,13 @@ Run page reads the last 64 KiB of the native, then operation, log once
 and for a failed preparation in step 1 (#1145; a preparation's native log is the run's
 `inputs/preparation/worker.log`, which the step-1 status line also names). Loop iteration counts are singular/plural correct; `state`, `native_status`, process, reason and validation stay in the developer
 Operation facts. `#operation-observed` shows local time (ISO and UUID in its title).
-After a terminal state (`completed`/`operation_failed`, process `exited`, not
-`finishing`) has been read and its log drained to `observed_size`, the operation is
-no longer polled (status, log, tokens) and
-the line reads `Final status · observed …` (M-5); a 404 `unknown_operation` reads "This
-console has no operation with this ID…" and also stops polling (M-3). Re-entering
+The status response immediately updates the observation line. A terminal state
+(`completed`/`operation_failed`, process `exited`, not `finishing`) labels it
+`Final status · observed …` (M-5), subject to the paused `Current status` display
+described above. The log is awaited afterward. Polling (status, log, tokens) stops
+only after a terminal observation in the same monitor epoch and a log response
+with `chunk.missing` or `cursor >= chunk.observed_size`. A 404 `unknown_operation`
+reads "This console has no operation with this ID…" and also stops polling (M-3). Re-entering
 Monitor or an explicit **Read operation** reads it again. Network failures keep the
 "stale" wording. Displayed log text has ANSI CSI sequences removed (M-6; the source log
 is unchanged) and `#log-notice` states that logs are shown as written and not redacted

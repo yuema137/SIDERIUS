@@ -789,8 +789,11 @@ run folder on disk. An explicit UUID link takes priority over the remembered ID.
 
 1. Read the outcome and observation time. **Last observed** means the view is stale,
    not that work stopped. A result can be available while its worker is finishing;
-   an unknown outcome remains unresolved. **Final status** appears only after the
-   operation ended, its process exited and the displayed log was drained.
+   an unknown outcome remains unresolved. **Final status** labels an observed
+   operation that ended, with its process exited and no finishing work reported;
+   paused observations can still read **Current status**. Logs are read afterward.
+   Automatic polling stops after a terminal observation once the server reports
+   the log missing or all its reported bytes have been read.
 2. Expand **Workflow training results**. Each verified iteration has its own
    **Train & tune node execution** and **Train & tune outcome**: a node can run
    without completing a tuning round. Failed proposal attempts do not count as
@@ -811,15 +814,16 @@ Use only the controls the server offers for this operation:
 | **Pause at next boundary** | Requests a pause after the current iteration. Only a confirmed clean pause can be resumed. |
 | **Review resume**, then **Resume loop** | Starts the next iteration in a new segment of the same run, with its own operation UUID. |
 | **End loop here** | Ends an eligible clean paused tail and keeps completed results; it cannot resume afterward. |
-| **Stop run** | Requests cancellation of eligible queued work before it starts, or stops an active candidate; confirm and wait for its observed outcome. |
+| **Stop run** | Requests cancellation of an eligible queued or active candidate; confirm and wait for the observed outcome. |
 
 A declared **Pause and ask me** condition reads **Waiting for your input**, with
 what triggered it. Review the results before **Review resume**. You may enter
 advice for later proposals (up to 4000 characters); it replaces earlier resume
 advice. Once sent, the text locks so a retry uses the same request. A definite
 pre-admission refusal lets you review and edit again; an unconfirmed result keeps
-that UUID and advice. Review again when inputs change, rather than replacing an
-uncertain request.
+that UUID and advice. Edit only the offered advice or declared host-resource fields,
+reviewing again when the page requires it. Resume does not edit the run's captured
+source or dataset bindings.
 
 If a shared host ledger asks for a resumed segment's resources, tick **Declare
 host resources for the resumed segment**, enter them, then **Review resume** again.
