@@ -47,7 +47,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Annotated
 
-from pydantic import Field, TypeAdapter, ValidationError
+from pydantic import Field, TypeAdapter
 
 #: Conservative blended $/1M tokens, used because the ledger records
 #: usage but not billed cost. Documented so the reported figure is
@@ -58,10 +58,10 @@ _RATE = TypeAdapter(Annotated[float, Field(ge=0, allow_inf_nan=False)])
 
 
 def _rate_argument(value: str) -> float:
-    rate = float(value)
     try:
+        rate = float(value)
         return _RATE.validate_python(rate)
-    except ValidationError as exc:
+    except ValueError as exc:
         raise argparse.ArgumentTypeError("rate must be finite and nonnegative") from exc
 
 

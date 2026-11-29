@@ -39,7 +39,7 @@ from pathlib import Path
 from typing import Annotated, Any
 
 import numpy as np
-from pydantic import Field, TypeAdapter, ValidationError
+from pydantic import Field, TypeAdapter
 
 from agent.schemas.telemetry import TokenUsageRow
 from core.layout import checkout_root, require_checkout
@@ -56,10 +56,10 @@ _RATE = TypeAdapter(Annotated[float, Field(ge=0, allow_inf_nan=False)])
 
 
 def _rate_argument(value: str) -> float:
-    rate = float(value)
     try:
+        rate = float(value)
         return _RATE.validate_python(rate)
-    except ValidationError as exc:
+    except ValueError as exc:
         raise argparse.ArgumentTypeError("rate must be finite and nonnegative") from exc
 
 
