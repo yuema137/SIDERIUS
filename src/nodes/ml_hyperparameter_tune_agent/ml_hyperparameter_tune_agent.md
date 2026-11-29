@@ -2230,6 +2230,14 @@ to new consumers.
 | `feedback.py` | what the next agent is told |
 | `cli.py` | argument surface and input construction |
 
+Within `execution.py`, `_run_local_inference_phase` owns protected inference
+preparation, phase timing, timeout/evidence guards, admission and scope refusal,
+and ordinary inference-failure emission. It returns the existing early
+`AttemptExecution` or the original status dictionary and rounded inference time.
+`_run_local_evaluation_phase` retains scoring routes, scoring exception handling,
+memory probes and successful-round Health. The caller still owns output cleanup;
+package/evidence failures propagate through their existing owners.
+
 Dependency direction is one-way and acyclic:
 
 ```text
