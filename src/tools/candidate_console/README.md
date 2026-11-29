@@ -664,9 +664,9 @@ without editing console.json; its `projects/` folder cannot be a task data input
 1. Connect, choose the task on **Task**, and open **Workflow**. Review and **Save**
    any edits, resolve conflicts, then **Next: Run**. An already saved supported
    workflow needs no extra Save.
-2. In step 1, choose **Workflow version**: **Latest saved** uses the current file;
-   named versions show their name, time and short SHA-256. Choose the configured
-   task and resources, enter a run name and **Check inputs**. Inspect the source,
+2. On **Run**, choose **Workflow version** in the page's first step. **Latest saved**
+   uses the current file; named versions show their name, time and short SHA-256.
+   Choose the configured task and resources, enter a run name and **Check inputs**. Inspect the source,
    data, model profile, destinations and limits. Changing task paths or execution
    limits requires an appropriate task choice configured outside the browser.
 3. **Prepare** captures that version into `runs/<UUID>/inputs/`; `workspace/`
@@ -735,7 +735,8 @@ before using this advanced Home entry; it runs independently of the editor.
    editor. After confirmed admission, **Review another native capture** clears the
    form; it does not stop the prior operation.
 
-Each destination needs a new externally reviewed capture and fresh envelope.
+Each destination needs a new externally reviewed capture and fresh envelope
+(the parent directory reserved for that operation).
 Pinned-source changes may refuse dispatch. The console does not edit native
 captures or offer native-chain Stop/Resume. Unsaved editor drafts survive navigation.
 A monitor-only server can keep the same store/access configuration and remove
