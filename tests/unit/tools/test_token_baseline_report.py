@@ -408,3 +408,42 @@ def test_skip_lint_bypasses_corruption_block(tmp_path: Path):
     )
     assert rc == 0
     assert (out_dir / "v12_token_baseline.md").exists()
+
+
+@pytest.mark.parametrize("flag", ["--rate-prompt", "--rate-completion"])
+@pytest.mark.parametrize("value", ["nan", "inf", "-inf", "-0.25"])
+def test_invalid_rate_refuses_before_ledger_or_report(tmp_path, capsys, flag, value):
+    workspace = tmp_path / "missing-workspace"
+    output = tmp_path / "unpublished"
+    with pytest.raises(SystemExit) as refused:
+        main(
+            ["--workspace", str(workspace), "--output-dir", str(output), f"{flag}={value}"]
+        )
+    assert refused.value.code == 2
+    captured = capsys.readouterr()
+    assert "rate must be finite and nonnegative" in captured.err
+    assert "token_usage.jsonl not found" not in captured.err
+    assert captured.out == ""
+    assert not output.exists()
+
+
+@pytest.mark.parametrize(
+    ("rates", "expected"),
+    [
+        ([], "$1.30"),
+        (["--rate-prompt=5", "--rate-completion=15"], "$0.65"),
+        (["--rate-prompt=0", "--rate-completion=-0"], "$0.00"),
+    ],
+)
+def test_legal_rates_publish_report(tmp_path, rates, expected):
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    _write_jsonl(
+        workspace / "token_usage.jsonl",
+        [_make_row(iter_=1, prompt=100_000, completion=10_000)],
+    )
+    output = tmp_path / "reports"
+    assert main(["--workspace", str(workspace), "--output-dir", str(output), *rates]) == 0
+    report = (output / "v12_token_baseline.md").read_text()
+    assert f"**Cumulative USD across all observed iters**: {expected}" in report
+    assert (output / "v12_top3_bloat.md").is_file()

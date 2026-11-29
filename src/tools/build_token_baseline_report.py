@@ -36,9 +36,10 @@ import sys
 from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
 import numpy as np
+from pydantic import Field, TypeAdapter, ValidationError
 
 from agent.schemas.telemetry import TokenUsageRow
 from core.layout import checkout_root, require_checkout
@@ -50,6 +51,17 @@ DEFAULT_RATE_PROMPT = 10.0  # USD per 1M prompt tokens (gpt-5.4 placeholder)
 DEFAULT_RATE_COMPLETION = 30.0  # USD per 1M completion tokens
 DEFAULT_BLOAT_USD_PER_ITER = 1.50  # post-dehydration North Star
 DEFAULT_CONTEXT_EXPLOSION_PROMPT_TOK = 50_000
+
+_RATE = TypeAdapter(Annotated[float, Field(ge=0, allow_inf_nan=False)])
+
+
+def _rate_argument(value: str) -> float:
+    rate = float(value)
+    try:
+        return _RATE.validate_python(rate)
+    except ValidationError as exc:
+        raise argparse.ArgumentTypeError("rate must be finite and nonnegative") from exc
+
 
 # Proposer's 10-key component schema (audit doc §1.5 / Commit 4.2).
 PROPOSER_COMPONENT_KEYS: tuple[str, ...] = (
@@ -644,13 +656,13 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     p.add_argument(
         "--rate-prompt",
-        type=float,
+        type=_rate_argument,
         default=DEFAULT_RATE_PROMPT,
         help=f"USD per 1M prompt tokens (default {DEFAULT_RATE_PROMPT}).",
     )
     p.add_argument(
         "--rate-completion",
-        type=float,
+        type=_rate_argument,
         default=DEFAULT_RATE_COMPLETION,
         help=f"USD per 1M completion tokens (default {DEFAULT_RATE_COMPLETION}).",
     )

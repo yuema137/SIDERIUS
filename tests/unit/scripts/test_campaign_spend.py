@@ -182,3 +182,82 @@ class TestCost:
         """60M tokens at the documented rate is $180 — the two operator
         caps are consistent with each other, not independently chosen."""
         assert estimated_cost_usd(60_000_000) == pytest.approx(180.0)
+
+
+@pytest.mark.parametrize("value", ["nan", "inf", "-inf", "-0.25"])
+def test_invalid_rate_refuses_before_absent_root_accounting(tmp_path, capsys, value):
+    from scripts.runtime.campaign_spend import main
+
+    with pytest.raises(SystemExit) as refused:
+        main(
+            ["--root", str(tmp_path / "missing"), "--run-name", "run", f"--cost-per-mtok={value}"]
+        )
+    assert refused.value.code == 2
+    captured = capsys.readouterr()
+    assert "rate must be finite and nonnegative" in captured.err
+    assert captured.out == ""
+
+
+@pytest.mark.parametrize(
+    ("rates", "expected"),
+    [([], 3.6), (["--cost-per-mtok=2.25"], 2.7), (["--cost-per-mtok=-0"], -0.0)],
+)
+def test_legal_rates_publish_estimate(tmp_path, capsys, rates, expected):
+    from scripts.runtime.campaign_spend import main
+
+    workspace = tmp_path / "run"
+    workspace.mkdir()
+    (workspace / "token_usage.jsonl").write_text(
+        json.dumps({"tokens": {"total": 1_200_000}}) + "\n"
+    )
+    assert main(["--root", str(tmp_path), "--run-name", "run", "--json", *rates]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["total_tokens"] == 1_200_000
+    assert result["estimated_cost_usd"] == expected
+    assert result["cost_is_estimated"] is True
+    assert result["cost_per_mtok_usd"] == (3.0 if not rates else float(rates[0].split("=")[1]))
+
+
+@pytest.mark.parametrize(
+    ("rate", "code", "output"),
+    [("2.25", 0, "1200000 2.70\n"), ("0", 0, "1200000 0.00\n"), ("nan", 2, "")],
+)
+def test_campaign_script_isolated_caller(tmp_path, rate, code, output):
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    from tests.helpers.process_bounds import CHILD_PROCESS_BOUND_SECONDS
+
+    workspace = tmp_path / "run"
+    workspace.mkdir()
+    (workspace / "token_usage.jsonl").write_text(
+        json.dumps({"tokens": {"total": 1_200_000}}) + "\n"
+    )
+    script = Path(__file__).resolve().parents[3] / "scripts/runtime/campaign_spend.py"
+    environment = os.environ.copy()
+    environment.pop("PYTHONPATH", None)
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            str(script),
+            "--root",
+            str(tmp_path),
+            "--run-name",
+            "run",
+            f"--cost-per-mtok={rate}",
+        ],
+        cwd=tmp_path,
+        env=environment,
+        capture_output=True,
+        text=True,
+        timeout=CHILD_PROCESS_BOUND_SECONDS,
+    )
+    assert result.returncode == code
+    assert result.stdout == output
+    if code:
+        assert "rate must be finite and nonnegative" in result.stderr
+    else:
+        assert result.stderr == ""
