@@ -18,8 +18,9 @@ using its own `.venv/bin/python`.
 Starting from a dataset? Follow [project setup](../../../docs/getting-started/README.md)
 with your coding agent first. The browser uses tasks already listed in your
 console configuration; it does not create a project or edit those task settings.
-Save an explicit [LLM profile](../../../configs/llm/README.md) for the console,
-even when using the default models.
+The console uses an explicit [LLM profile](../../../configs/llm/README.md) file.
+The setup command below saves and selects the standard profile; use Settings to
+choose another profile when your task needs one.
 
 ## Start from the example bundle
 
@@ -57,72 +58,44 @@ A successful data command ends with `Data ready in .../data/NAME`.
 
 ## Set up and open the console
 
-1. Create the console workspace inside a directory you own, for example your
-   project directory. Pass that parent directory explicitly; there is no default:
+1. Choose an existing project directory you own, without symlinks or write access
+   for other users or your group. Pass it explicitly; there is no default:
 
    ```bash
    .venv/bin/python -m tools.candidate_console init --workspace /absolute/project
    ```
 
-   This creates `/absolute/project/siderius_workspace/` with these folders, each
-   readable only by you (mode 700):
+   This creates `/absolute/project/siderius_workspace/`: private settings and
+   output folders, a random `settings/console-token`, and a standard model profile
+   in `library/llm/` selected by `settings/global_settings.json`. Task packages
+   go in `tasks/`, data in `data/`, and editor projects in `projects/`.
+   The printed **Workspace configuration**, **Console address** and **Access token
+   file** tell you which paths and browser address to use next.
 
-   | Folder | Holds |
-   | --- | --- |
-   | `settings/` | `console.json`, the access token file `console-token` |
-   | `data/` | one folder per task, `data/<task_id>/`, that you fill with task data |
-   | `operations/`, `preparations/`, `candidates/`, `runs/` | console state and run outputs |
-   | `library/llm/`, `library/advice/` | saved model profiles and advice files; `init` saves the standard model profile as `library/llm/default-<12 hex characters>.json` |
-   | `projects/` | a conventional place for workflow editor projects |
-   | `tasks/` | one folder per task package, `tasks/<name>/`: its manifest, plugins and declarations |
-
-   On success it prints the configuration file, browser address, token file
-   and connection instructions:
-
-   ```text
-   Workspace configuration: /absolute/project/siderius_workspace/settings/console.json
-   Console address: http://127.0.0.1:8740
-   Access token file: /absolute/project/siderius_workspace/settings/console-token
-     The console asks for this token when you connect, on this machine or remotely.
-     Show it with: cat /absolute/project/siderius_workspace/settings/console-token
-     On this machine: open the console address in your browser.
-     On a remote server: first run on your own computer
-       ssh -N -L 127.0.0.1:8740:127.0.0.1:8740 YOUR_HOST
-     then open the console address there.
-   ```
-
-   The token locks the console against other users and programs on the machine;
-   it is not a model provider API key. Runs read provider keys only from the
-   private file named by `credential_file`. To set it while creating the
-   workspace, first create that file (see [Credentials](#credentials)), then add
-   `--credential-file`:
+   For runs that use provider APIs, first create a private file as described in
+   [Credentials](#credentials), then record its path while creating the workspace:
 
    ```bash
    .venv/bin/python -m tools.candidate_console init --workspace /absolute/project \
      --credential-file /absolute/private/credentials.json
    ```
 
-   `init` refuses the file unless it is a regular file you own with mode `600`,
-   and never prints its contents. It writes the path into a new
-   `console.json`; its closing check also checks metadata only, so you can add
-   the key later. Explicit `check` and `serve` commands read the file to validate
-   its JSON or dotenv format without printing values.
-   If `console.json` already exists, `init` does not change it: it creates any
-   missing folders, prints the exact `"credential_file": ...` line to add or
-   substitute and the `check` command to run next, and exits with status 2.
+   This records the path in a new `console.json`; it does not create an API key.
+   `init` checks the file's ownership, mode and path, not its contents or whether
+   a key works. The later `check` and `serve` commands parse its contents too.
 
-   `init` is safe to run again. It only creates what is missing; it never
-   deletes, replaces or follows a symlink. It refuses a folder that is a symlink,
-   belongs to another user, or is writable by your group or by others (for
-   example a folder someone else made in `/tmp`). It also refuses a
-   `settings/console.json` or library file that is a symlink or has unexpected
-   content. Each refusal names the folder or file, exits with status 2 and
-   changes nothing that already exists.
-2. Register your task. A task package is a folder holding the task composition
-   manifest together with the plugins and declarations it names. Copy it to
-   `siderius_workspace/tasks/<name>/` (for example `tasks/my-task/task.yaml` and
-   `tasks/my-task/plugins/`), put the task data in `siderius_workspace/data/<task_id>/`
-   (the folder name, unless you pass `--task-id`), then run:
+   Existing files are not overwritten. Re-running `init` creates missing items;
+   a failure can leave some new folders or files already created. If an existing
+   `console.json` needs a different credential path, follow the printed edit and
+   `check` instructions; `init` exits with status 2 rather than rewriting it.
+   If the parent is shared or belongs to someone else, leave it unchanged and
+   choose a private directory you own, or create a private child where permitted.
+   Do not delete the workspace or recursively change shared-folder permissions.
+   See [workspace layout and init](console-contract.md#workspace-layout-and-init)
+   for the complete layout, refusal checks and existing-configuration rules.
+2. Register a task if you will prepare candidates. A task package holds a manifest
+   and its plugins and declarations. Copy it into `siderius_workspace/tasks/my-task/`
+   and put its data in `siderius_workspace/data/my-task/`, then run:
 
    ```bash
    .venv/bin/python -m tools.candidate_console add-task \
@@ -130,202 +103,86 @@ A successful data command ends with `Data ready in .../data/NAME`.
      --manifest /absolute/project/siderius_workspace/tasks/my-task/task.yaml
    ```
 
-   `add-task` adds one entry to `tasks` in `console.json` and changes nothing
-   else there. The entry contains:
+   The task ID defaults to the package folder name; with `--task-id NAME`, use
+   `data/NAME/` instead. Monitoring an operation or launching a reviewed native
+   chain does not require registering a dummy task.
 
-   | Field | Value written |
-   | --- | --- |
-   | `task_id`, `label` | the folder name (`my-task`); change them with `--task-id` and `--label` |
-   | `task_read_only` | the package folder, so the run sandbox can read the plugins and declarations beside the manifest |
-   | `preparation_timeout_seconds`, `candidate_timeout_seconds` | starting values 300 and 3600 seconds; change them with `--prepare-timeout` and `--candidate-timeout` |
-   | `candidate_network` | `true`; use `--no-network` to run candidates offline |
-   | `candidate_devices` | this machine's GPU device nodes (`/dev/nvidia0`, `/dev/nvidia1`, ..., or `/dev/dxg` under Windows WSL2), found without asking and printed as `candidate_devices: ...`; none when the machine has no GPU device node. `--no-gpu` writes none; `--device PATH ...` writes exactly the paths you give. Control nodes such as `/dev/nvidia-uvm` are not written: the run sandbox adds the ones present at launch |
-   | `candidate_environment_names` | the API key names your selected model profile needs (for example `OPENAI_API_KEY`), plus names you add with `--env` |
+   Read the printed entry before using it. Its starter limits are **300 seconds
+   for preparation** and **3600 seconds for a candidate**, with candidate network
+   access enabled and this server's GPU device nodes selected when found. These
+   are starting settings, not budgets chosen for your scientific task. Use
+   `--prepare-timeout`, `--candidate-timeout`, `--no-network`, `--no-gpu` or
+   `--device PATH ...` as needed. Device selection permits sandbox access; it
+   does not reserve GPU memory or prove CUDA can start.
 
-   Read the printed entry and edit `console.json` if a starting value does not
-   fit your task. Add `--dry-run` to print the entry without writing anything. A
-   manifest outside `tasks/` is refused unless you add `--external`; then the
-   folders holding the files the manifest names are listed in `task_read_only`
-   instead; a folder that is `/`, your home folder or one holding the console's
-   settings, token or credentials is refused, so move such files into
-   `tasks/<name>/`. A task ID that already exists is refused. If someone else changes
-   `console.json` before `add-task` checks it, it writes nothing and asks you to
-   run it again. Concurrent `add-task` commands take turns checking and saving,
-   so one cannot overwrite the other’s update. Stop those commands before editing
-   `console.json` by hand; text editors do not use the same lock.
+   Planning the entry reads the selected profile's required environment-variable
+   names, not key values. After registration is written, the closing check reads
+   and parses the configured private credential file. Neither stage authenticates
+   with a provider. `--dry-run` previews the entry without writing it or running
+   that closing check. The [registration contract](console-contract.md#registering-a-task-add-task)
+   covers flags, external packages, concurrent edits and device admission.
 
-   After writing, `add-task` creates the task's output folders and runs the same
-   check as step 3. It ends with `Restart the console to load the new task.`: a
-   running console reads `console.json` only when it starts.
+   If the closing check fails, the task may already be registered and its output
+   folders created. Fix the named data folder, configuration or private file, run
+   `check` (step 3), then restart the server. **Do not register the same ID again**:
+   duplicate IDs are refused. A running server reads configuration at startup.
+   Explicit task paths and model choices take priority over shared defaults; see
+   [Global settings](console-contract.md#global-settings) for defaults, manual task
+   entries and existing workspaces.
 
-   **GPU runs.** List the GPU's device node (for example `/dev/nvidia0`, or
-   `/dev/dxg` under WSL2) in the task's `candidate_devices` to give its runs a GPU. Inside the run sandbox,
-   starting each GPU training or inference phase also needs evidence that the GPU
-   has enough free memory; the framework's GPU admission handles that, and listing
-   the device does not by itself prove it. When a run's device
-   list contains a `/dev/nvidia<N>` node, the run sandbox itself also mounts the
-   host's `/sys` read-only and passes the NVIDIA control nodes this machine has
-   (`/dev/nvidiactl`, `/dev/nvidia-uvm`, `/dev/nvidia-uvm-tools`,
-   `/dev/nvidia-modeset`, `/dev/nvidia-caps/*`). CUDA needs that metadata to start
-   (without it, error 304). A `/dev/dxg` node gets read-only `/sys` and the WSL
-   driver libraries `/usr/lib/wsl` instead of NVIDIA control nodes
-   ([Windows (WSL2)](../../../docs/getting-started/installation.md#windows-wsl2)
-   is experimental). Tasks without a GPU node get none of this; see the
-   [sandbox README](../workspace_sandbox/README.md#gpu-tasks) for what becomes
-   visible. An older entry that lists `"/sys"` in `task_read_only` keeps working.
-
-   To confirm a GPU task can start CUDA before you launch, run on the machine
-   that will run it:
+   For an optional CUDA check, run this on the server that will execute the task:
 
    ```bash
    .venv/bin/python -m tools.candidate_console check --gpu --config /absolute/project/siderius_workspace/settings/console.json
    ```
 
-   Add `--task <task_id>` to probe one task. For each task that lists a GPU
-   device node it prints what the sandbox passes, then
-   `Task <id>: GPU PASS: 1 CUDA device(s), first: <GPU name>` or
-   `Task <id>: GPU FAIL: <cause>`; it exits 0 only when every probed task passes.
-   Exceptions appear as a fixed error category in this verdict. The diagnostic
-   log on stderr retains the underlying cause for the task author.
-   The probe imports PyTorch and allocates one value on the GPU inside the same
-   sandbox a candidate run gets, without network or model calls, and stops after
-   120 seconds.
-
-   `add-task` refuses a `--device` path that the run sandbox cannot pass (for
-   example one that does not exist on this machine). `check` and `serve` only warn
-   about such a path, because some nodes such as `/dev/nvidia-uvm` appear only
-   after the first CUDA use, and Run review repeats the warning before you launch.
-   A run given a GPU node this machine does not have is refused with, for
-   example, `GPU device /dev/nvidia3 is not present on this machine`. When a launch is
-   refused for lack of a GPU, the cause line says which of three things is
-   missing: no device node was passed; device nodes were passed but `/sys` is not
-   mounted (CUDA error 304: the run did not get the automatic passthrough, so check
-   that the task lists a GPU device node and run `check --gpu`); or CUDA
-   failed to start with both present. For that last case the message names the
-   driver check for your kind of GPU node. On a native Linux NVIDIA machine, check
-   the driver with `nvidia-smi`; if `/dev/nvidia-uvm` is missing on the host, run
-   `nvidia-smi` or `nvidia-modprobe -u -c=0` once on the host, because the sandbox
-   cannot create it. Under WSL2 (`/dev/dxg`), the driver is the Windows NVIDIA
-   driver: run `/usr/lib/wsl/lib/nvidia-smi` inside WSL, and update the driver in
-   Windows if it fails. In both cases, do not set `CUDA_VISIBLE_DEVICES` to an
-   empty value.
-
-   Older entries that list control nodes such as `/dev/nvidia-uvm` or
-   `/dev/nvidiactl` in `candidate_devices` keep working, but a listed node missing
-   at launch refuses the run, so prefer listing only GPU device nodes.
-
-   You can also write the task entry yourself. A task needs its `task_id`,
-   `label`, `task_manifest`, resource policy and time limits; the
-   [configuration example](console-contract.md#configuration) shows every field.
-   You can leave out:
-
-   | Field | Used when left out |
-   | --- | --- |
-   | `llm_config_file` | the model profile selected in `settings/global_settings.json`; `init` selects the standard profile in `library/llm/` |
-   | `data_root` | the data folder selected for this task in `global_settings.json`, otherwise `data/<task_id>/` |
-   | `preparation_root`, `candidate_root`, `reusable_runs_root` | `preparations/<task_id>/`, `candidates/<task_id>/`, `runs/<task_id>/` |
-
-   Any value you write in `console.json` is used instead; the global settings
-   only fill fields that `console.json` leaves out. Then run `init` again with
-   the same `--workspace`: it creates the task's output folders, but never
-   `data/<task_id>/`. Until you put the task data there, this run ends with
-   status 2 and lists `Workspace data/<task_id>: missing`; that is expected.
-   Create `data/<task_id>/`, add the data, and run `check` (step 3). If no
-   source gives a required field, `init` names it instead, for example
-   `task my-task needs llm_config_file` when neither `console.json` nor the
-   global settings select a model profile. Browser users can change
-   the native run name and three advice fields.
-
-   `console.json` reads `settings/global_settings.json` only when it contains a
-   `global_settings` block. `init` writes `"global_settings": {"browser_writable":
-   true}` into a new `console.json`, which also lets the browser save settings.
-   `init` never rewrites an existing `console.json`, so a workspace created
-   before this block existed lacks it; add that line yourself (use `false` to
-   read the file but keep the browser from changing it) and run `check`.
-
-   To offer other model profiles, advice files or data locations, list them in
-   `console.json` under `llm_profiles`, `advice_files` and `data_roots` (see
-   [Global settings](console-contract.md#global-settings)). The settings file
-   selects among those entries by ID; it never contains a file path. A data
-   location may not contain the token, credential file, `settings/`, `library/`
-   or any output folder; `check` refuses it and names the entry.
-
-   A `console.json` without `workspace_root` still works as before: write every
-   path yourself as an absolute, canonical path without symlinks, create the
-   output parents, and create the token file at `auth_token_file`:
-
-   ```bash
-   .venv/bin/python -c 'import os,secrets; p=input("Token file absolute path: "); fd=os.open(p,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600); os.write(fd,secrets.token_urlsafe(32).encode()); os.close(fd)'
-   ```
-3. Check the configuration, then start the server in a persistent terminal/session:
+   Add `--task <task_id>` to check one task. This imports PyTorch and allocates
+   one value on the GPU inside the task's sandbox, without network or model
+   calls, with a 120-second limit. Ordinary `check` does not perform this probe.
+   For passthrough and driver failures, follow the [GPU sandbox guide](../workspace_sandbox/README.md#gpu-tasks);
+   a listed device alone does not prove free memory or GPU admission.
+3. Check the configuration, then keep the server running in a persistent terminal:
 
    ```bash
    .venv/bin/python -m tools.candidate_console check --config /absolute/project/siderius_workspace/settings/console.json
    .venv/bin/python -m tools.candidate_console serve --config /absolute/project/siderius_workspace/settings/console.json
    ```
 
-   A successful check and `serve` print the same access instructions as step 1,
-   starting with `Console address:` and `Access token file:`. The check
-   validates configuration paths, file shape and permissions, without proving task
-   composition, required key presence, sandbox availability or provider access.
-   When a required field has no value, the check names it, for example
-   `task my-task needs llm_config_file`. When the manifest names a file the run
-   sandbox cannot read (outside the manifest, the data folder, `task_read_only`,
-   this checkout and the system folders such as `/usr`), the check names that file; add its package folder to
-   `task_read_only`. When a workspace folder is missing or
-   unusable, it lists the folder (for example `data/my-task: missing`) and, if
-   `init` can create it, prints the `init` command to run.
-   Schema errors name the field to fix and the error type, for example:
-
-   ```text
-   console.json is invalid at tasks[0].candidate_network (missing)
-   ```
-
-   Here `tasks[0]` is the first task in the list. Missing configured source or
-   task resource files are reported with the experiment setup/task name and file path.
-   Only `127.0.0.1` binding is supported.
-4. On your own computer, open the printed console address directly in your browser.
-   On a remote server, keep the server session running there and run this SSH
-   tunnel command on your own computer first:
+   These commands check configured paths, file shape and permissions, required
+   configuration fields and task-package visibility. They parse the configured
+   credential file without printing values. They do not prove task composition,
+   required key presence, provider access, sandbox availability or CUDA readiness.
+   For example, if `data/my-task` is missing, put the task's data there and run
+   `check` again. Follow a named mount error using the [task-package checks](console-contract.md#task-package-mounts-check),
+   rather than deleting or re-registering the task. A successful check and server
+   startup print the browser address and token-file path. Only loopback
+   (`127.0.0.1`) binding is supported.
+4. Open the printed address in a browser on the server, or keep the server terminal
+   running and make an SSH tunnel **from your own computer**:
 
    ```bash
    ssh -N -L 127.0.0.1:8740:127.0.0.1:8740 YOUR_HOST
    ```
 
-   Then open `http://127.0.0.1:8740` on your own computer. The first port is the
-   one your browser uses (`browser_origin`); the last is the server's `port` on the
-   remote machine. If you forward a different local port, set `browser_origin` to that
-   exact local address before starting the server; `check` and `serve` print the
-   matching tunnel command.
-5. On the machine running the console, view the token with:
+   Then open `http://127.0.0.1:8740` on your computer. The first port belongs to
+   your browser connection; the last is the server's `port`. If you use another
+   local port, set `browser_origin` to that exact local browser address before
+   starting the server. `check` and `serve` print the matching tunnel command.
+5. On the server, read the console token:
 
    ```bash
    cat /absolute/project/siderius_workspace/settings/console-token
    ```
 
-   Open **Home**, paste the console token, and select **Connect**. The token is
-   required whether you connect on the same machine or through an SSH tunnel.
-   The connection stays available while you switch between Home, Task, Workflow, Run and Monitor,
-   and the connect card shrinks to a **Connected** line with **Change token** and
-   **Disconnect console**. Reloading or opening a new tab requires Connect again;
-   the password field clears immediately and the token stays only in this
-   document's memory. Home offers three starting points: **Quick start** (choose a
-   task, then create an experiment setup from the ready-made research loop or open an
-   existing one; it opens in Workflow, where you set iterations, stop conditions and
-   training settings; the first iteration starts cold, so no earlier results are needed),
-   **Open a workflow** and
-   **Monitor runs**. Before Workflow and Run open, choose a task on **Task**
-   (see [Choose a task](#choose-a-task)). On **Run**, a stepper shows where you are: check the inputs and
-   prepare, then review and launch; the page updates the status by itself.
-   **Help** in the header reopens the tour at any time.
-   Tools a first-time user does not need stay hidden until you turn them on in
-   **Settings** (header): **Show advanced tools** adds the source editor,
-   references, Reload from disk, protocol mapping details and
-   raw contract ids on the canvas and in Selection, the model-hyperparameter
-   owner, native chains, configured-task
-   preparation, the operation-UUID form and recorded examples; **Show developer
-   details** adds operation facts, raw token tables, captured resources and save
-   internals. The browser remembers both choices.
+   Open **Home**, paste it and select **Connect**. This token unlocks the console;
+   it is not a provider API key. It stays in this document's memory while you
+   change pages. Reloading or opening another tab requires Connect again.
+
+   Use **Quick start** or **Open a workflow**, choose a task on **Task**, then
+   work through Workflow → Run. To inspect a known operation, use **Monitor runs**
+   instead; no task selection is needed for a direct operation link. **Help**
+   reopens the tour. Header **Settings** offers **Show advanced tools** and
+   **Show developer details** for the extra controls described in each page's guide.
 6. To generate a candidate from the server's configured task, expand **Prepare
    configured task** on Home (Settings › Show advanced tools). Select a task, fill the run name and optional advice,
    and expand **Configured paths** to inspect the inputs and output parents.
@@ -343,52 +200,17 @@ A successful data command ends with `Data ready in .../data/NAME`.
    scientific success. For logs, usage and the controls available to that operation,
    follow [Monitor reported usage](#monitor-reported-usage). Disconnecting does not
    stop work; Stop/Pause/Resume requests need the confirmations described there.
-8. To author a configured declaration, choose **Workflow**. Select a node
-   to inspect its supported bindings. With **Show advanced tools** on, expand
-   **References** for task and external locations, or **Advanced source** for
-   exact Python bytes. Review opens the
-   exact diff; Save writes those reviewed bytes. Connections, card moves and
-   inspector edits collect in one set of pending edits that you review and save
-   together. **Undo**/**Redo** (Ctrl+Z / Ctrl+Shift+Z) step through them;
-   **Revert to saved** returns to the workflow as it was last saved (Undo brings your
-   edits back), while **Reload from disk** (advanced tools) re-reads the file and asks
-   first if edits are pending. A `*` in the tab title, an *Unsaved changes* badge and a
-   dot beside the version name in the page bar mark pending edits. Switching views retains pending
-   edits and review state. A real page exit with pending edits uses the browser's
-   unsaved-change guard. Saving does not run the declaration.
-   Moving a card or editing a setting rewrites the whole Python file. If that would
-   remove comments you wrote by hand, the Save step says how many and which ones
-   before you confirm. Saving changes into a read-only file is refused ("This file is
-   read-only on disk"); make the file writable, then select **Save version** again.
-   If the content already matches the file on disk, saving shows **Nothing to save**,
-   even when the file is read-only.
-   If the file changed on disk while you edited (for example, you saved it from
-   another tab), the page shows **This workflow changed on disk** with what changed.
-   Choose **Reapply my changes onto latest** to keep your edits, or **Reload from
-   disk** to drop them. **Version history** (`⋯` menu) lists each saved version;
-   **View** shows what changed, and **Restore this version as a draft** loads an older
-   version as unsaved changes that you save like any other edit.
-   The **Research loop** panel adds or removes the loop, its iteration limit and its stop conditions.
-   An **iteration** is one pass through the research loop: Interpret results → Propose model →
-   Implement → Validate → Train & tune. A **tuning round** plans and runs one training
-   configuration inside Train & tune; **Tuning rounds per iteration** sets its limit
-   independently of **Final iteration**. A tuning round can need several attempts.
-   A **Judge** stop condition takes what the judge should look for, the first iteration it
-   judges after, and what a failed judge call does; the judge model and its call limit
-   come from the console operator's model settings.
-   Each stop condition has **When met**: **Stop** (the default) ends the loop early;
-   **Pause and ask me** pauses it and waits for you on Monitor. After you resume, the
-   same condition asks again only after a new stretch counted from that pause (a
-   no-improvement condition needs its full number of iterations again; a metric threshold
-   asks once). Conditions set to Stop are checked first.
-   For reusable task packages, [bind a task version](#bind-a-task-version) first.
-   Until the canvas has a module, it says what to do next and offers **Start from a
-   template**; the 4-step tour is a link below it and under **Help**.
-   Save behavior and concurrent-writer notes are under **Details** (Settings ›
-   Show developer details). After a successful save, **Next: Run** opens the **Run**
-   page; it stays disabled, with the reason in its tooltip, while edits are unsaved or
-   the project is not enabled for runs.
-   A step line (Task › Workflow › Run › Monitor) shows where you are.
+8. To create or edit an experiment setup, open **Workflow**. Choose a task and
+   [bind a task version](#bind-a-task-version) when the setup needs one. Start from
+   a template or edit an existing setup; changes stay in a local draft until you
+   review the Save step and choose **Save version**. Saving writes source for
+   future runs: it does not launch work or alter an existing run's captured inputs.
+
+   After saving, **Next: Run** opens Run when the setup is enabled for runs and
+   no edits remain unsaved. Follow [create an experiment setup and run it](#create-an-experiment-setup-and-run-it)
+   for the main path, or [edit existing circuit connections](#edit-existing-circuit-connections)
+   for editing controls. The [Editor contract](editor-contract.md) holds complete
+   save, conflict, history and research-loop rules.
 
 The entry URLs are `/#home`, `/#workflow`, `/#run` and `/#monitor`. Old
 `/#slow-control` links (the page's former name) open Monitor, and an old
@@ -693,41 +515,21 @@ The two private files have different jobs:
 
 | Configuration field | File contents | Purpose |
 | --- | --- | --- |
-| `auth_token_file` | Random token generated by step 2 | Unlock this local console |
-| `credential_file` | JSON object of string names and values, or dotenv `NAME=value` lines | Supply selected provider keys and other declared runtime variables to a candidate |
+| `auth_token_file` | Random token created by `init` (step 1) | Unlock this local console |
+| `credential_file` | JSON string names and values, or dotenv `NAME=value` lines | Supply declared provider keys and runtime variables to candidate runs |
 
-To share this host's GPUs with runs started elsewhere (for example from the
-command line), add a `host_ledger` entry that names the same ledger directory and
-budget file those runs use: `"host_ledger": {"ledger_root":
-"/absolute/private/host-ledger", "budget_file": "/absolute/host-budget.json"}`.
-The [operations guide](../candidate_operations/README.md) explains how to create
-both. The console checks them when it starts and refuses to start if either is
-wrong, so a mistake never makes runs skip the ledger.
+Keep provider values in a private file on the server, outside version control.
+Use an absolute path without symlinks to a regular file owned by the user running
+this console, with mode `600`. Its parent directory must already exist and be
+trusted. **Only if the file does not exist**, create it without printing a key:
 
-Then, on **Run**, open **Host resources and parallel nodes** before you review:
+```bash
+(umask 077 && touch /absolute/private/credentials.json)
+```
 
-1. Tick **Declare this run's resources** and enter what the run needs: GPU or no
-   GPU, its GPU memory, host memory and CPU slots, and whether it uses a training
-   time budget. With a ledger this is required; nothing is filled in for you.
-2. Optionally tick the node kinds that may run at the same time, with what one
-   node of that kind needs. Kinds you leave unticked run one at a time, as before.
-3. Click **Review prepared run**. The review lists what you entered; changing it
-   afterwards asks you to review again.
-
-To allow waiting runs, set `max_queued_operations` in the shared host budget
-file to a positive limit. When the host is busy and the queue has room, the run
-shows **queued** and starts by itself when earlier runs finish. Otherwise the
-submission is refused with `host_queue_full`; retry when capacity is
-available. Stopping a queued run removes it before it starts ("Cancelled before
-start"). Native chains always run one step at a time, outside the ledger.
-
-For example, if your saved `llm.json` uses OpenAI routes, set
-`candidate_environment_names` in that task's `console.json` entry to
-`["OPENAI_API_KEY"]` (`add-task` writes these names for you). Set
-`credential_file` to a private absolute path such as
-`/absolute/private/credentials.json`, either with `init --credential-file`
-(step 1) or by adding the line to `console.json` yourself. Its contents have this
-shape (placeholder only; replace it privately with your key):
+For an existing trusted regular file you own, skip creation and, if needed, run
+`chmod 600 /absolute/private/credentials.json`. Edit the contents privately in
+an editor. For example, this is the JSON shape, not a working key:
 
 ```json
 {
@@ -735,60 +537,45 @@ shape (placeholder only; replace it privately with your key):
 }
 ```
 
-Create the file privately, owned by the user running the console, with mode
-`600`, then edit it locally in your editor. This creates an empty file with that
-mode (the folder must already exist); skip it if the file already exists:
+Point `credential_file` in `console.json` at that file, either during `init`
+(step 1) or by editing the configuration and running `check`. Match its names
+and the task's `candidate_environment_names` to the selected model profile;
+`add-task` writes the profile's required names for you. The [provider key table](../../../docs/getting-started/installation.md#api-keys)
+explains each provider's names and model requirements. Do not put key values in
+browser fields, `console.json`, commands or version control.
 
-```bash
-(umask 077 && touch /absolute/private/credentials.json)
-```
+An existing private dotenv file works too. A file beginning with `{` after
+whitespace is parsed as JSON; otherwise it is parsed as dotenv, with no
+`${...}` expansion. A JSON file cannot be sourced by a shell. Console launches
+do not use shell exports or a project `.env` unless `credential_file` explicitly
+names that file. For direct CLI or coding-agent launches, follow the separate
+[API-key procedure](../../../docs/getting-started/installation.md#api-keys).
 
-For an existing file, set that mode with:
+Review reports required, allowed and present key names, never values. Name
+presence is not proof of authentication, quota or network access. At Launch the
+console rereads the private file and passes only declared, nonempty values;
+missing or empty declared values block submission. Preparation is offline and
+does not need provider keys. Updating values at the same file path affects the
+next Launch without a server restart. For configured-task preparation, use
+**Refresh readiness** after a repair. Changing configuration paths, allowed names
+or model selections needs a restart and may need fresh preparation and review;
+a changed model profile must be prepared and reviewed again.
 
-```bash
-chmod 600 /absolute/private/credentials.json
-```
+**Sharing host resources is separate from credentials.** To coordinate candidates
+with other participating runs, configure the same `host_ledger` ledger directory
+and budget file as described in [share one GPU budget across operations](../candidate_operations/README.md#share-one-gpu-budget-across-operations).
+The console refuses an invalid ledger at startup; it does not silently bypass it.
+A ledger reservation is neither sandbox device permission nor measured GPU usage.
 
-You can instead point `credential_file` at an existing dotenv file owned by you
-with mode `600`. Prefer one kept outside the source tree; a checkout's `.env`
-also works. A file whose first non-blank character is `{` is read as JSON;
-anything else is read as dotenv
-(comments, `export` and quotes allowed; `${...}` is not expanded). Only the
-declared names are passed to the candidate; other entries are ignored.
-
-Use only the keys required by your selected providers, plus any other explicitly
-declared runtime variables. Find each provider's key name and model-selection
-requirements in the [provider key table](../../../docs/getting-started/installation.md#api-keys).
-Match the names in the private file and `candidate_environment_names` to your
-reviewed profile. Do not put values in
-`console.json`, commands, browser fields or version control. A placeholder is not
-a working key; presence does not prove authentication, quota or network access.
-
-After Prepare verifies the selected task, review shows the required provider names,
-names omitted from `candidate_environment_names`, and names present or missing in
-`credential_file`. A known blocker disables **Launch candidate**. Follow the repair
-message: changing allowed names needs restart and a new Prepare; changing values
-in the same private file needs **Refresh readiness**. No key value goes to the
-browser. This check proves name presence only, not provider access or quota.
-
-At Launch, the console rereads `credential_file` and passes only the declared
-names; missing or empty declared values block submission. Shell exports and a
-project `.env` that `credential_file` does not name do not satisfy this console
-binding. Downstream dotenv loading is
-legacy compatibility, not a setup step or a reliable credential source.
-Preparation is offline and does not need provider keys.
-
-Restart the server after changing `console.json` or saving **Settings**, including task paths, model
-profile selection, resource policy, allowed names or private-file paths. Such
-changes can require a fresh Prepare. Updating values at the same credential-file
-path takes effect on the next Launch without restart; the file must still pass
-the private-file checks. For a changed model profile, prepare and review again
-before launching.
-
-For direct CLI or coding-agent launches, use the separate
-[API-key procedure](../../../docs/getting-started/installation.md#api-keys):
-trusted shell-compatible external files or managed environment injection are
-supported there. A JSON credential file cannot be sourced by a shell.
+When Run asks, declare the run's **Host resources and parallel nodes** before
+**Review prepared run**; changing a reviewed reservation requires another review.
+With a queue enabled, an admitted queued candidate can start automatically when
+capacity becomes available. Closing the page or seeing an unknown result does
+not release its reservation. Follow [Run](#prepare-saved-source-or-open-an-existing-run)
+and [Monitor](#monitor-reported-usage) for review and cancellation controls, and
+the [host-ledger contract](console-contract.md#host-reservation-ledger-b3-4c) for
+queue limits. Native chains remain outside this candidate ledger, run serially,
+and do not acquire the candidate controls.
 
 ## Monitor reported usage
 
