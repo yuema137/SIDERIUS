@@ -481,7 +481,9 @@ def _materialize(workspace: Path, label: str, registry: SetupRegistry, source: b
             projects = ensure_owned_directory(root, PROJECTS, PROJECTS)
         finally:
             os.close(root)
-    except (OSError, WorkspaceRefused):
+    except WorkspaceRefused as error:
+        raise SetupRefused(409, "unavailable", f"{error}; nothing was created") from None
+    except OSError:
         raise SetupRefused(
             409, "unavailable", "projects/ is unavailable, linked or not yours; nothing was created"
         ) from None
