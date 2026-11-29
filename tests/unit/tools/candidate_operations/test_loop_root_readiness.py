@@ -31,7 +31,7 @@ from tools.candidate_operations import (
 )
 from tools.candidate_operations.files import publish
 from tools.candidate_operations.models import Completion, OperationFailure
-from tools.candidate_operations.store import native_directory, operation_path
+from tools.candidate_operations.store import load_record, native_directory, operation_path
 
 CONTROLS = (request_loop_stop, request_loop_pause, review_loop_resume)
 
@@ -221,3 +221,25 @@ def test_resume_immutable_ancestry_is_not_startup(paused_root, monkeypatch, miss
             target.chmod(0o700)
         else:
             hidden.rename(target)
+
+
+def test_loaded_root_losing_its_private_operation_parent_is_integrity(paused_root):
+    from tools.candidate_operations.loop_resume import claimed_inputs
+
+    config, submission, root, operation = paused_root
+    record = load_record(config, submission.request_id)
+    request = root / "request.json"
+    original = request.read_bytes()
+    hidden = operation.with_name(operation.name + ".hidden")
+    request.unlink()
+    operation.rename(hidden)
+    try:
+        with pytest.raises(OperationFailure) as refused:
+            claimed_inputs(record)
+        assert refused.value.detail.code == "integrity"
+        assert not (root / "stop.json").exists()
+    finally:
+        hidden.rename(operation)
+        request.write_bytes(original)
+        request.chmod(0o600)
+    assert review_loop_resume(config, submission.request_id).receipt_digest
