@@ -275,16 +275,56 @@ def test_user_kind_hooks_identity_and_isolation(task, tmp_path):
         compose(task, spec)
 
 
-@pytest.mark.parametrize("bad", ["path", "schema"])
+def test_absolute_kind_reference_identity_survives_relocation_and_unrelated_cwd(
+    task, tmp_path, monkeypatch
+):
+    """Absolute plugin provenance must not bind evaluation identity to its host path."""
+    spec = plugin_spec(task)
+    spec["component_kinds"]["energy"]["file"] = str(task / "kind.py")
+    before = compose(task, spec).evaluation
+    relocated = tmp_path / "relocated"
+    shutil.copytree(task, relocated)
+    moved_spec = json.loads(json.dumps(spec))
+    moved_spec["component_kinds"]["energy"]["file"] = str(relocated / "kind.py")
+    unrelated = tmp_path / "unrelated"
+    unrelated.mkdir()
+    monkeypatch.chdir(unrelated)
+    after = compose(relocated, moved_spec).evaluation
+    assert before is not None and after is not None
+    assert before.plugins[0].configured_ref != after.plugins[0].configured_ref
+    assert before.canonical_identity == after.canonical_identity
+    assert before.sha256 == after.sha256
+
+
+@pytest.mark.parametrize(
+    "bad", ["path", "schema", "strict", "frozen", "registration_kind", "schema_kind"]
+)
 def test_plugin_registration_and_contribution_cannot_weaken_contract(task, bad):
+    """Each registration guard must refuse a plugin that union validation can admit."""
     spec = plugin_spec(task)
     source = PLUGIN
     if bad == "path":
         source = source.replace('"energy-v1"', '"/host/private/energy"')
         message = "absolute host paths"
-    else:
-        source = source.replace("    scale: float = 1.0", '    model_config = {"extra": "allow"}')
+    elif bad in ("schema", "strict", "frozen"):
+        config = {
+            "schema": '"extra": "allow"',
+            "strict": '"strict": False',
+            "frozen": '"frozen": False',
+        }
+        source = source.replace("    scale: float = 1.0", f"    model_config = {{{config[bad]}}}")
         message = "extra=forbid"
+    elif bad == "registration_kind":
+        source = source.replace(
+            'ComponentKindRegistration("energy",', 'ComponentKindRegistration("different",'
+        )
+        message = "disagrees with registration/schema kind"
+    else:
+        source = source.replace('kind: Literal["energy"]', 'kind: Literal["different"]')
+        # A legal union can contain an unused variant: admission must reject
+        # this alias mismatch before any component dispatch can mask the defect.
+        spec["components"].pop()
+        message = "disagrees with registration/schema kind"
     (task / "kind.py").write_text(source)
     with pytest.raises(TaskCompositionError, match=message):
         compose(task, spec)
@@ -389,6 +429,10 @@ def test_rubric_resolution_pins_content_and_never_enters_formula(task):
     assert implicit.semantic_fingerprint == explicit.semantic_fingerprint
     assert explicit.evaluation is not None
     assert {"rubric balancing", "rubric components"} <= explicit.evaluation.required_capabilities
+    spec["components"][1]["rubric"]["sha256"] = "0" * 64
+    with pytest.raises(TaskCompositionError, match="digest"):
+        compose(task, spec)
+    spec["components"][1]["rubric"]["sha256"] = digest
     spec["selection"]["rubric"]["sha256"] = "0" * 64
     with pytest.raises(TaskCompositionError, match="digest"):
         compose(task, spec)
