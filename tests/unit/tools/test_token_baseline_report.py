@@ -353,6 +353,35 @@ def test_end_to_end_positive_run(tmp_path: Path):
         assert f"| {it} |" in baseline
 
 
+@pytest.mark.parametrize("existing_reports", [False, True])
+def test_late_top3_render_failure_preserves_report_pair(tmp_path, capsys, existing_reports):
+    """Lint-valid large component metadata must not publish baseline before top3 renders."""
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    _write_jsonl(
+        workspace / "token_usage.jsonl",
+        [_make_row(iter_=1, components={"candidates_markdown": 10**400})],
+    )
+    output = tmp_path / "reports"
+    sentinels = {
+        "v12_token_baseline.md": b"previous baseline\n",
+        "v12_top3_bloat.md": b"previous top3\n",
+    }
+    if existing_reports:
+        output.mkdir()
+        for name, content in sentinels.items():
+            (output / name).write_bytes(content)
+
+    with pytest.raises(OverflowError):
+        main(["--workspace", str(workspace), "--output-dir", str(output)])
+
+    assert capsys.readouterr().out == ""
+    if existing_reports:
+        assert {path.name: path.read_bytes() for path in output.iterdir()} == sentinels
+    else:
+        assert not output.exists()
+
+
 # ---------------------------------------------------------------------------
 # 7. Negative — corrupted JSONL is rejected
 # ---------------------------------------------------------------------------

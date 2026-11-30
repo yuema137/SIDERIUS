@@ -16,6 +16,10 @@ Pre-flight: the input JSONL is linted by ``validate_token_usage_jsonl.lint``
 before any aggregation runs. A failed lint blocks publication and exits
 nonzero — we never publish numbers from a corrupted log.
 
+Both reports are fully rendered before creating the output directory or writing
+either file. A render failure leaves existing reports untouched; filesystem
+failures during publication are not transactional across the pair.
+
 Two alerts are reported (informational, exit 0):
 - ``[BLOAT_ALERT]`` when an iter's total USD exceeds the threshold (default
   $1.50/iter, the post-dehydration North Star — at V12 rates this fires
@@ -736,32 +740,30 @@ def main(argv: list[str] | None = None) -> int:
     component_growth = aggregate_component_growth(aggs)
     verdict = compute_verdict(component_growth)
 
+    baseline_report = render_baseline_report(
+        aggs,
+        label_slopes,
+        bloats,
+        explosions,
+        args.rate_prompt,
+        args.rate_completion,
+        args.bloat_usd_threshold,
+        args.context_prompt_threshold,
+        args.workspace,
+        run_id,
+    )
+    top3_report = render_top3_bloat_report(
+        aggs,
+        component_growth,
+        verdict,
+        args.workspace,
+        run_id,
+    )
     args.output_dir.mkdir(parents=True, exist_ok=True)
     baseline_path = args.output_dir / args.baseline_name
     top3_path = args.output_dir / args.top3_name
-    baseline_path.write_text(
-        render_baseline_report(
-            aggs,
-            label_slopes,
-            bloats,
-            explosions,
-            args.rate_prompt,
-            args.rate_completion,
-            args.bloat_usd_threshold,
-            args.context_prompt_threshold,
-            args.workspace,
-            run_id,
-        )
-    )
-    top3_path.write_text(
-        render_top3_bloat_report(
-            aggs,
-            component_growth,
-            verdict,
-            args.workspace,
-            run_id,
-        )
-    )
+    baseline_path.write_text(baseline_report)
+    top3_path.write_text(top3_report)
     print(f"[OK] wrote {baseline_path}")
     print(f"[OK] wrote {top3_path}")
     print(f"     verdict: {verdict}")
