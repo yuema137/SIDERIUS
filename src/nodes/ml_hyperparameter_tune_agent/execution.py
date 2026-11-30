@@ -243,9 +243,8 @@ def wall_time_preflight_applicable(
 ) -> bool:
     """Is the wall-time pre-flight family in this run's domain at all?
 
-    C12-P / B1 + B4. The whole family — the training and inference wall-time
-    estimators, and the bounded live probe a ``REQUEST_PROBE`` verdict resolves
-    — prices a workload through ``execute_tools/workload_resolvers.py``, whose
+    The training and inference advance forecasts price a workload through
+    ``execute_tools/workload_resolvers.py``, whose
     arithmetic is ``psd_segment_length // seg_size``. That is TIDMAD physics.
     There is exactly ONE workload-resolver implementation, no protocol, no
     registry and no task-owned accessor for a step count, so a task that
@@ -266,12 +265,11 @@ def wall_time_preflight_applicable(
     policy still measures and enforces Formal execution; this decision skips
     only the unsupported advance forecast.
 
-    **ONE decision for the whole family, made caller-side.** B1 (the estimate)
-    and B4 (the probe lane) are two consumers of the same assumption, and B1
-    fires first, so repairing only B1 moves the failure ~30 lines down into a
-    probe that reports ``probe_status="load_failure"`` — blaming the candidate
-    model for a task-applicability fact. The applicability layer that owns the
-    resolved profile answers once, here, and both consumers inherit it.
+    **ONE applicability decision for the advance forecast, made caller-side.**
+    The resolved profile supplies the workload domain; unsupported inputs are
+    not evidence that a candidate failed. The active forecast path does not
+    resolve REQUEST_PROBE: doing so would introduce a second admission
+    authority. Per-phase executing-device measurement remains separate.
 
     **A MEMBERSHIP TEST, never a caught ``ValueError``.** ``tidmad_topology()``
     raises for two different reasons — sections ABSENT, and sections PRESENT

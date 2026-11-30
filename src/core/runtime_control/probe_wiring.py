@@ -1,17 +1,13 @@
-"""Production wiring for the REQUEST_PROBE lifecycle (C9d).
+"""Reusable legacy REQUEST_PROBE resolver, runner and registry wiring.
 
-`probe_lifecycle.ProbeResolver` owns the RULES; this module owns the
-CONNECTIONS: it builds the real bounded-probe runner (real plugin, real
-dataset, real device) and the real registry sink, and exposes the single
-entry point production calls.
+ProbeResolver owns the rules; this module supplies the bounded runner and
+registry sink for direct adapter callers. The launch self-test exercises the
+same resolver with fake effects. Neither fact establishes a current tuner
+attempt caller: active phase measurement/admission uses its own owners, and
+selected forecast admission deliberately does not resolve REQUEST_PROBE.
 
-`resolve_request_probe` is deliberately the same function the launch
-self-test exercises. A guard that checked a different path than
-production runs would have proved nothing — that is precisely how the
-probe came to exist without ever being called.
-
-Everything real is resolved LAZILY inside the functions: importing this
-module must not require torch, CUDA or a dataset.
+Real effects are resolved lazily inside functions. Importing this module
+must not require torch, CUDA or a dataset.
 """
 
 from __future__ import annotations
@@ -47,7 +43,7 @@ def resolve_request_probe(
     run_probe: Callable[[ProbeRequest], ProbeResult],
     persist: Callable[[ProbeResult, ProbeRequest], tuple[str, ...]] | None,
 ) -> ProbeResolution:
-    """THE production entry point for resolving a REQUEST_PROBE decision.
+    """Resolve a legacy REQUEST_PROBE decision through the shared lifecycle.
 
     One resolver per call — the exactly-once guarantee is per candidate
     attempt, and a fresh resolver is what makes "this attempt has already
@@ -61,7 +57,7 @@ def resolve_request_probe(
 def probe_runner_availability(
     capability: ResolvedMeasurementCapability | None = None,
 ) -> tuple[bool, str]:
-    """Whether this environment can build a REAL bounded-probe runner.
+    """Whether the caller-resolved startup measurement prerequisite is available.
 
     Returns ``(available, detail)``; the detail names the missing piece so
     a launch refusal explains itself. Never raises: the caller decides

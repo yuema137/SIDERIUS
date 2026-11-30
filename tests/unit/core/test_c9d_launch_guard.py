@@ -3,8 +3,8 @@
 The guard's job is to fail a launch whose runtime-control subsystem is
 not actually wired. Existence proves nothing — during the V19 wave-1
 incident every class existed and none of them was on the production
-path — so the guard EXERCISES the lifecycle through the same entry point
-production calls.
+path. The guard now reports its narrower actual scope: offline shared
+policy and legacy resolver checks, separate from active attempt reachability.
 
 The legacy rule is the other half: a Pydantic default that lets an old
 lock file PARSE must never be read as "this workspace is compatible".
@@ -53,6 +53,7 @@ class TestLaunchSelfTest:
         assert report.estimator_identity.startswith("runtime_estimator@")
         assert report.policy_identity.startswith("runtime_decision_policy@")
         assert len(report.checks) >= 7
+        assert "REQUEST_PROBE resolves through the shared resolver self-test" in report.checks
         assert report.elapsed_seconds < 5.0  # startup cost, not a test suite
 
     def test_it_is_cheap_and_offline(self, monkeypatch):
@@ -156,24 +157,11 @@ class TestLaunchSelfTest:
             run_launch_self_test(require_probe_runner=False)
 
 
-class TestProductionWiring:
-    def test_the_guard_and_production_share_one_entry_point(self):
-        """A guard that validated a different path than production runs
-        would prove nothing."""
-        import inspect
-
-        import core.runtime_control.launch_guard as guard
-
-        tuner = _tuner_module()
-
-        guard_source = inspect.getsource(guard)
-        tuner_source = inspect.getsource(tuner._resolve_time_check_probe_request)
-        assert "resolve_request_probe" in guard_source
-        assert "resolve_request_probe" in tuner_source
-
-    def test_the_tuner_resolves_request_probe_and_persists(self, monkeypatch):
-        """The production edge end to end, with the real resolver and a
-        fake runner: probe -> persist -> rebuild -> re-decide."""
+class TestLegacyResolverWiring:
+    def test_legacy_adapter_resolves_request_probe_and_persists(self, monkeypatch):
+        """Legacy direct-adapter lifecycle with the real resolver and fake effects:
+        probe -> persist -> rebuild -> re-decide, not an active tuner-entry trace.
+        """
         tuner = _tuner_module()
 
         from .test_c9d_helpers import fake_ok_probe

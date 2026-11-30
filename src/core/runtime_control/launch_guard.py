@@ -1,29 +1,20 @@
-"""C9d — launch invariant and behavioral self-test for runtime control.
+"""Startup capability prerequisite and offline runtime-control self-test.
 
-Runs at startup, BEFORE any LLM call or scientific trajectory mutation.
+Callers run this before their LLM calls or trajectory mutation. It exercises
+shared estimator/policy rules and the legacy REQUEST_PROBE resolver lifecycle
+with a fake runner: invoke once, retain an observation, rebuild the estimate,
+reevaluate policy, and reach a terminal decision or abort.
 
-The point is not to check that classes exist. Existence was true
-throughout the V19 wave-1 incident: the estimator existed, the policy
-existed, the probe existed — and none of them were on the production
-path. This guard therefore EXERCISES the lifecycle end to end through
-the same entry point production uses, with an injected fake probe
-runner, and asserts that the chain of custody actually executes:
+That proves the reusable subsystem's behavior, not that a current candidate
+attempt dispatches through the legacy adapter. Active tuner preflight and
+phase measurement/admission have separate production owners and reachability
+witnesses. In particular, forecast admission does not resolve REQUEST_PROBE.
 
-```text
-REQUEST_PROBE
-  -> the bounded probe is invoked (exactly once)
-  -> the observation is persisted
-  -> the estimate is rebuilt from the measurement
-  -> the policy is re-evaluated
-  -> a terminal decision (ALLOW / REJECT / ABORT) is reached
-```
+When required, the caller's resolved CUDA/task-dataset capability must also
+be available. This startup prerequisite does not construct a generated model
+or establish that a particular candidate can be measured or fits the device.
 
-A guard that passed while the production path was unreachable would be
-worse than no guard, so the self-test calls
-`probe_wiring.resolve_request_probe` — the function the tuner calls —
-rather than reimplementing the sequence.
-
-Cost: no GPU, no network, no LLM, no filesystem outside a temp dir.
+Cost: no GPU work, network or LLM; the resolver uses an injected fake runner.
 """
 
 from __future__ import annotations
@@ -63,11 +54,11 @@ def run_launch_self_test(
     """Exercise the runtime-control lifecycle; raise on any breakage.
 
     Args:
-        require_probe_runner: True for a real production launch — the
-            environment must be able to build a REAL bounded-probe runner
-            (CUDA + dataset). False for pseudo/CPU launches, where the
-            wiring is still exercised with a fake runner but a missing
-            real one is not fatal.
+        require_probe_runner: require an available caller-resolved measurement
+            capability (CUDA + task dataset). Real managed launches select this;
+            pseudo/CPU callers may leave availability nonfatal. The offline
+            subsystem checks still run in either posture. This is a startup
+            prerequisite, not a candidate-specific measurement result.
     """
     import time
 
@@ -89,7 +80,7 @@ def run_launch_self_test(
     checks.append("formal decision on a prior returns REQUEST_PROBE")
 
     _assert_request_probe_resolves()
-    checks.append("REQUEST_PROBE resolves through the production entry point")
+    checks.append("REQUEST_PROBE resolves through the shared resolver self-test")
 
     _assert_probe_runs_exactly_once()
     checks.append("probe runs exactly once; a repeat request ABORTs")
@@ -223,7 +214,7 @@ def _self_test_request():
 
 
 def _assert_request_probe_resolves() -> None:
-    """The full production edge, with a fake runner and an in-memory sink."""
+    """The shared legacy resolver lifecycle, with fake effects and an in-memory sink."""
     from core.runtime_control.probe_wiring import resolve_request_probe
 
     calls: list[object] = []
@@ -303,7 +294,7 @@ def _assert_infrastructure_failure_aborts() -> None:
 def _probe_runner_availability(
     capability: ResolvedMeasurementCapability | None = None,
 ) -> tuple[bool, str]:
-    """Can this environment build a REAL bounded-probe runner?
+    """Read the task-aware caller's startup measurement availability.
 
     V20 PR C1 / C-C3b: the capability is resolved by the caller, which knows
     its task. A launch that requires a real probe runner and supplies no
