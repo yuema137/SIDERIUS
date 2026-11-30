@@ -22,11 +22,19 @@ from tests.unit.tools.candidate_operations.test_operation_scheduler import (
     processes,
 )
 from tests.unit.tools.candidate_worker.conftest import prepared
+from tools.candidate_operations import (
+    LogReadRequest,
+    host_admission,
+    read_operation,
+    read_operation_log,
+    submit,
+    submit_operation,
+)
 from tools.candidate_operations import child as operation_child
-from tools.candidate_operations import host_admission, submit, submit_operation
 from tools.candidate_operations.files import publish
 from tools.candidate_operations.host_ledger import locked_ledger, read_state, sweep
 from tools.candidate_operations.process import session_members
+from tools.candidate_operations.read import releasable
 from tools.candidate_operations.store import load_record
 
 
@@ -80,20 +88,49 @@ def test_publication_failure_releases_only_the_unspawned_entry(
             update={"request": request.model_copy(update={"parallel": parallel})}
         )
 
+    original_error = failure("injected secret publication failure")
+    published_before_failure = {}
+
     def failing_publish(path, value):
         if path.name == marker:
-            raise failure("injected publication failure")
+            published_before_failure.update(
+                {item.name: item.read_bytes() for item in path.parent.iterdir()}
+            )
+            raise original_error
         publish(path, value)
 
     monkeypatch.setattr("tools.candidate_operations.host_admission.publish", failing_publish)
-    with pytest.raises(failure):
+    with pytest.raises(failure) as refused:
         submit_operation(store, operation, launch_environment=KEY, host=host)
+    assert refused.value is original_error
     with locked_ledger(host.ledger_root) as root:
         state = read_state(root)
     assert [entry.operation_id for entry in state.entries()] == [first.request_id]
     assert state.next_ordinal == 2  # claim and ordinal remain durable, never reused
     assert len(children.children) == 1
-    assert (_operation_dir(store, operation) / "request.json").exists()
+    path = _operation_dir(store, operation)
+    record = load_record(store, operation.request_id)
+    assert "request.json" in published_before_failure
+    assert {
+        name: (path / name).read_bytes() for name in published_before_failure
+    } == published_before_failure
+    assert not (path / "completion.json").exists()
+    assert not (path / "spawn_failure.json").exists()
+    snapshot = read_operation(store, operation.request_id)
+    assert (snapshot.state, snapshot.reason) == ("unknown", "outcome_unresolved")
+    assert not releasable(store, operation.request_id)
+    chunk = read_operation_log(
+        store, LogReadRequest(operation_id=operation.request_id, kind="operation")
+    )
+    assert not chunk.missing
+    assert json.loads(chunk.text) == {
+        "format": "candidate-operation-submission-diagnostic/v1",
+        "operation_id": str(operation.request_id),
+        "request_digest": record.request_digest,
+        "phase": "host_reservation_publication",
+        "reason": "submission_interrupted",
+    }
+    assert "secret" not in chunk.text
 
 
 def test_killed_submitter_swept_before_child_identity_cannot_dispatch(

@@ -38,6 +38,7 @@ from .native_resume import review_native_chain_resume
 from .native_resume_models import NativeResumeAdmission
 from .process import environment, runtime_identity, spawn
 from .read import releasable
+from .reservation_diagnostic import write_reservation_diagnostic
 from .reusable import verify_reusable_operation
 from .seed_admission import admission_seed
 from .store import (
@@ -303,7 +304,11 @@ def _claim_and_spawn(
         # The ledger lock is still held. Before spawn this entry is unstarted;
         # during Popen an unconfirmed child may exist, but must confirm its grant
         # under that lock before work. Revocation keeps that path fail closed.
-        slot.spawn_failed(submission.request_id)
+        try:
+            slot.spawn_failed(submission.request_id)
+        finally:
+            if not spawn_attempted:
+                write_reservation_diagnostic(path, record)
         if not spawn_attempted or not isinstance(error, OSError):
             raise
         # Popen failure means no executed child; any other ambiguous failure propagates
