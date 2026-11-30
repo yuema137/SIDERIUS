@@ -1160,6 +1160,12 @@ on Run entry, a setup change, reconnect and Refresh (`#setup-runs-refresh`) it r
 `GET /api/operations?limit=50&project_id=<setup_id>` and lists each run as a link to
 `#monitor/<UUID>` (run name and local admission time; [outcome sentence](monitor-page-contract.md#operation-list)). A newer read
 (another setup, Refresh) replaces an in-flight one; only the newest renders. The status
+line says it is reading while retaining displayed rows during a pending refresh for
+the same session revision, operations store, setup/project id and setup's own task
+binding (including an unbound legacy project). Binding changes or loss, including
+disconnect while another page is open, clear rows and invalidate pending reads.
+An authoritative empty response or a failed/malformed refresh clears prior rows;
+rows are retained only while the same-binding read is pending. The status
 line counts the runs, "No runs of this setup yet." when none (complete), "No runs found;
 older runs may be missing." when none and `incomplete`, and with runs plus `incomplete`
 says older runs may be missing (the store scan limit), never claiming a complete
