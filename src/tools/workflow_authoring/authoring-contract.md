@@ -205,10 +205,15 @@ removed result through any argument, when the research-loop feedback names a rem
 node, or when no capability would remain; it never rewires or disconnects other
 nodes implicitly. Removing a dependent chain together is allowed. The edited source
 is then re-parsed and validated before it is returned: a removal that leaves another
-reference dangling (a route source or target, a `SelectedSource` merge candidate, an
-adaptor input) is refused as `node_dependants` with the validator's diagnostics
-("Cannot remove <ids>: ..."), never returned as source. Those consumers are not yet
-named individually like ResultSource readers are. The browser editor no
+reference dangling is refused as `node_dependants` ("Cannot remove <ids>: ..."),
+never returned as source. The named diagnostic pass identifies route sources,
+case/default targets, `SelectedSource` merge arguments, adaptor input bindings,
+and remaining node arguments or whole requests reading affected adaptors,
+including adaptor chains. Diagnostics keep loop feedback first, then nodes,
+routes and adaptor bindings in declaration order. Routes and adaptors survive
+node removal and must be explicitly edited first; co-removing their consumer
+nodes does not remove those declarations. Final parsing remains the validity
+authority and supplies fallback diagnostics for other constraints. The browser editor no
 longer sends `remove_node`: it deletes through `NodeDraftsProposal.removed` (below),
 where deletion always succeeds as a draft and these cases become located problems.
 

@@ -10,6 +10,7 @@ import json
 from pydantic import ValidationError
 
 from workflows.definition import (
+    AdaptorRequest,
     AdaptorSource,
     AuthoredWorkflowDocument,
     ExternalRequest,
@@ -24,6 +25,7 @@ from workflows.definition import (
 )
 from workflows.definition.catalog import PROTOCOLS
 from workflows.definition.draft import BindingPatch, DraftProblem, WorkflowDraft, inspect_draft
+from workflows.definition.models import Source
 from workflows.definition.source import WorkflowSourceError
 from workflows.definition.source_edits import (
     SourceEditError,
@@ -32,6 +34,7 @@ from workflows.definition.source_edits import (
     remove_nodes,
 )
 from workflows.definition.source_updates import update_workflow_source
+from workflows.definition.validation import dependency_graph
 
 from .models import (
     AddNodeProposal,
@@ -133,20 +136,49 @@ def inspect_node(proposal: AddNodeProposal) -> NodeDraftView:
     return NodeDraftView(proposal=proposal, status="complete", ports=ports)
 
 
+def _affected_adaptors(document: AuthoredWorkflowDocument, removed: set[str]) -> set[str]:
+    """Follow the validated dependency order, propagating only through adaptors."""
+    facts, order = dependency_graph(document.definition)
+    dependencies = dict(facts)
+    adaptors = {adaptor.id for adaptor in document.definition.adaptors}
+    affected: set[str] = set()
+    for vertex in order:
+        if vertex in adaptors and dependencies[vertex] & (removed | affected):
+            affected.add(vertex)
+    return affected
+
+
+def _reads_removed(source: Source, removed: set[str], adaptors: set[str]) -> bool:
+    """Describe references only; declaration validation still decides edit validity."""
+    if isinstance(source, ResultSource):
+        return source.node in removed
+    if isinstance(source, SelectedSource):
+        return any(candidate.node in removed for candidate in source.candidates)
+    return isinstance(source, AdaptorSource) and source.adaptor in adaptors
+
+
 def remove_node(proposal: RemoveNodeProposal) -> tuple[str, NodeEditSummary]:
     """Remove nodes with their own inputs; refuse while a remaining node reads them."""
-    definition = parse_workflow_source(proposal.source).definition
+    document = parse_workflow_source(proposal.source)
+    definition = document.definition
     removed = set(proposal.nodes)
     if unknown := removed - {node.id for node in definition.nodes}:
         raise NodeEditRefusal("node_edit", f"unknown node: {', '.join(sorted(unknown))}")
     if len(removed) == len(definition.nodes):
         raise NodeEditRefusal("node_dependants", "a workflow keeps at least one capability")
+    affected_adaptors = _affected_adaptors(document, removed)
     blockers: list[str] = []
     incoming: list[str] = []
     loop = definition.loop
     if loop is not None and {loop.feedback.source.node, loop.feedback.target} & removed:
         blockers.append("the research loop feedback uses it (remove the research loop first)")
     for node in definition.nodes:
+        if (
+            isinstance(node.request, AdaptorRequest)
+            and node.id not in removed
+            and _reads_removed(node.request.source, removed, affected_adaptors)
+        ):
+            blockers.append(f"{node.id}.request reads {_source_label(node.request.source)}")
         if not isinstance(node.request, ProtocolRequest):
             continue
         for argument in node.request.arguments:
@@ -154,8 +186,25 @@ def remove_node(proposal: RemoveNodeProposal) -> tuple[str, NodeEditSummary]:
             label = _source_label(source)
             if node.id in removed:
                 incoming.append(f"{label} -> {node.id}.{argument.name}")
-            elif isinstance(source, ResultSource) and source.node in removed:
-                blockers.append(f"{node.id}.{argument.name} reads {source.node}.result")
+            elif _reads_removed(source, removed, affected_adaptors):
+                blockers.append(f"{node.id}.{argument.name} reads {label}")
+    for branch in definition.routes:
+        if branch.source.node in removed:
+            blockers.append(f"route {branch.id} source reads {branch.source.node}.result")
+        for index, case in enumerate(branch.cases, start=1):
+            for target in case.targets:
+                if target in removed:
+                    blockers.append(f"route {branch.id} case {index} targets {target}")
+        for target in branch.default or ():
+            if target in removed:
+                blockers.append(f"route {branch.id} default targets {target}")
+    for adaptor in definition.adaptors:
+        for binding in adaptor.bindings:
+            for source in binding.sources:
+                if _reads_removed(source, removed, affected_adaptors):
+                    blockers.append(
+                        f"adaptor {adaptor.id}.{binding.port} reads {_source_label(source)}"
+                    )
     names = ", ".join(proposal.nodes)
     if blockers:
         raise NodeEditRefusal(
@@ -169,8 +218,8 @@ def remove_node(proposal: RemoveNodeProposal) -> tuple[str, NodeEditSummary]:
         source = remove_nodes(proposal.source, proposal.nodes)
     except SourceEditError as error:
         raise NodeEditRefusal("node_edit", str(error)) from error
-    # Consumers the check above does not name (routes, merges, adaptors) are caught by the
-    # declaration validator: a removal is never returned as a dangling source.
+    # Keep the declaration validator as the authority for all edit constraints,
+    # including any reference kinds a future declaration format may introduce.
     try:
         parse_workflow_source(source)
     except WorkflowSourceError as error:

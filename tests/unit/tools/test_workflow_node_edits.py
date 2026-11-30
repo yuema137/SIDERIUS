@@ -385,3 +385,142 @@ def test_remove_refuses_a_route_source_instead_of_returning_dangling_source():
         remove_node(RemoveNodeProposal(kind="remove_node", source=source, nodes=("v",)))
     assert refused.value.code == "node_dependants"
     assert str(refused.value).startswith("Cannot remove v: ")
+
+
+@pytest.mark.parametrize(
+    ("removed", "named"),
+    [
+        (("v",), "route gate source reads v.result"),
+        (("ix", "vx"), "route gate case 1 targets ix"),
+        (("iy", "vy"), "route gate default targets iy"),
+        (("vx",), "tune.validation reads gate selects vx.result | vy.result"),
+    ],
+)
+def test_remove_names_route_and_selected_consumers_without_writing(tmp_path, removed, named):
+    """Generic validator errors cannot replace the named route role or merge socket."""
+    from tests.unit.workflows.test_workflow_routes import routed
+
+    source = render_workflow_source(WorkflowDocument(definition=routed()))
+    editor = editor_for(tmp_path, source)
+    with pytest.raises(AuthoringError) as refused:
+        review(editor, RemoveNodeProposal(kind="remove_node", source=source, nodes=removed))
+    assert refused.value.code == "node_dependants"
+    assert named in str(refused.value)
+    assert "nothing was changed" in str(refused.value)
+    assert editor.project.source_file.read_text() == source
+
+
+def test_remove_names_adaptor_inputs_and_chained_consumers_in_stable_order(tmp_path):
+    """Removing a producer must name each surviving adaptor and its indirect reader."""
+    from tests.unit.workflows.test_adaptor_declarations import first_passing
+    from workflows.definition import AdaptorSource, PortBinding
+
+    graph = first_passing()
+    pick = graph.adaptors[0]
+    relay = pick.model_copy(
+        update={
+            "id": "relay",
+            "bindings": (PortBinding(port="checks", sources=(AdaptorSource(adaptor="pick"),)),),
+        }
+    )
+    tune = graph.nodes[-1]
+    request = tune.request.model_copy(
+        update={
+            "arguments": (
+                ArgumentBinding(name="validation", source=AdaptorSource(adaptor="relay")),
+                *tune.request.arguments[1:],
+            )
+        }
+    )
+    # Reverse adaptor declaration order: propagation follows the validated graph,
+    # while the diagnostic must still follow the author's declaration order.
+    graph = graph.model_copy(
+        update={
+            "adaptors": (relay, pick),
+            "nodes": (*graph.nodes[:-1], tune.model_copy(update={"request": request})),
+        }
+    )
+    source = render_workflow_source(WorkflowDocument(definition=graph))
+    editor = editor_for(tmp_path, source)
+    with pytest.raises(AuthoringError) as refused:
+        review(editor, RemoveNodeProposal(kind="remove_node", source=source, nodes=("v1",)))
+    assert refused.value.code == "node_dependants"
+    assert str(refused.value) == (
+        "Cannot remove v1: tune.validation reads relay.result; "
+        "adaptor relay.checks reads pick.result; adaptor pick.checks reads v1.result. "
+        "Rebind or remove those consumers first (or remove them together); nothing was changed."
+    )
+    assert editor.project.source_file.read_text() == source
+    with pytest.raises(AuthoringError, match=r"adaptor pick\.checks reads v1\.result"):
+        review(editor, RemoveNodeProposal(kind="remove_node", source=source, nodes=("v1", "tune")))
+
+
+def test_remove_names_selected_sources_in_adaptor_bindings():
+    """A merge bound to an adaptor must report that adaptor's port, not just a validator error."""
+    from tests.unit.workflows.test_adaptor_declarations import first_passing
+    from tests.unit.workflows.test_workflow_routes import routed
+    from tools.workflow_authoring.node_edits import NodeEditRefusal
+    from workflows.definition import AdaptorSource, PortBinding
+
+    graph = routed()
+    tune = graph.nodes[-1]
+    merge = tune.request.arguments[0].source
+    adaptor = (
+        first_passing()
+        .adaptors[0]
+        .model_copy(update={"bindings": (PortBinding(port="checks", sources=(merge,)),)})
+    )
+    request = tune.request.model_copy(
+        update={
+            "arguments": (
+                ArgumentBinding(name="validation", source=AdaptorSource(adaptor="pick")),
+                *tune.request.arguments[1:],
+            )
+        }
+    )
+    graph = graph.model_copy(
+        update={
+            "adaptor_format": "siderius.adaptors/v1",
+            "adaptors": (adaptor,),
+            "nodes": (*graph.nodes[:-1], tune.model_copy(update={"request": request})),
+        }
+    )
+    source = render_workflow_source(WorkflowDocument(definition=graph))
+    with pytest.raises(NodeEditRefusal) as refused:
+        remove_node(RemoveNodeProposal(kind="remove_node", source=source, nodes=("vx",)))
+    assert "adaptor pick.checks reads gate selects vx.result | vy.result" in str(refused.value)
+    assert "tune.validation reads pick.result" in str(refused.value)
+
+
+def test_unrelated_whole_request_adaptors_survive_removal_byte_identically():
+    """Legal whole-request consumers are unaffected by removing an unrelated output reader."""
+    from tests.unit.workflows.test_adaptor_declarations import strongest_findings
+    from workflows.definition.source_edits import remove_nodes
+
+    source = "# keep author bytes\n" + render_workflow_source(
+        WorkflowDocument(definition=strongest_findings())
+    )
+    edited, summary = remove_node(
+        RemoveNodeProposal(kind="remove_node", source=source, nodes=("p0",))
+    )
+    assert edited == remove_nodes(source, ("p0",))
+    assert summary.removed == ("p0",)
+    assert {adaptor.id for adaptor in parse_workflow_source(edited).definition.adaptors} == {
+        "top",
+        "fan",
+    }
+    assert "id='copy0'" in edited and "id='copy1'" in edited
+
+
+def test_remove_keeps_final_declaration_validation(monkeypatch):
+    """Even an omitted named-source diagnostic must not return a dangling merge."""
+    from tests.unit.workflows.test_workflow_routes import routed
+    from tools.workflow_authoring import node_edits
+
+    source = render_workflow_source(WorkflowDocument(definition=routed()))
+    monkeypatch.setattr(node_edits, "_reads_removed", lambda *_: False)
+    with pytest.raises(
+        node_edits.NodeEditRefusal, match="Declaration validation failed"
+    ) as refused:
+        remove_node(RemoveNodeProposal(kind="remove_node", source=source, nodes=("vx",)))
+    assert refused.value.code == "node_dependants"
