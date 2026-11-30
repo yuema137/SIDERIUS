@@ -9,6 +9,7 @@
   const POLL_MS = 2000;
   let editor = window.workflowEditor.state;
   let generation = 0, review = null, busy = false, checking = false, intent = null, operation = null;
+  let taskChoices = null, tasksRead = 0;
   let ids = null, tasksRevision = null, nameTouched = false, problem = '';
   // Bytes of the intent this page created; only that one auto-opens when prepared.
   let createdHere = null, openedFor = null;
@@ -74,12 +75,12 @@
     $('review').classList.toggle('secondary', !!review);
     $('review').textContent = review ? 'Check again' : 'Check inputs';
     $('prepare').hidden = !review || !!intent;
-    $('review').disabled = !ready() || !$('task').value || !$('name').value || busy;
-    $('prepare').disabled = !ready() || !review || busy || !!intent || !coordinator.eligible();
+    $('review').disabled = !ready() || !!taskBlocker() || !!intent || !$('task').value || !$('name').value || busy;
+    $('prepare').disabled = !ready() || !!taskBlocker() || !review || busy || !!intent || !coordinator.eligible();
     $('task').disabled = $('name').disabled = !!intent;
     $('version').disabled = !!intent || busy;
     // A setup belongs to one task: the task is a fact, not a choice (setups.py admission).
-    const locked = lockedTask();
+    const locked = intent ? taskFact(intent.payload.selection.task_id) : lockedTask();
     $('task').hidden = !!locked; document.querySelector('label[for="new-run-task"]').hidden = !!locked;
     $('task-fact').hidden = !locked; $('task-fact').textContent = locked ? `Task: ${locked.label}` : '';
     $('check').disabled = !session.connected || !intent || busy;
@@ -96,7 +97,7 @@
     $('prerequisites').textContent = !session.connected ? 'Connect to prepare a run.'
       : intent ? 'This run uses the task and name below; start over to change them.'
       : versionUnavailable() ? 'The selected version history is loading or unavailable. Wait for it to load, or choose Latest saved.'
-      : ready() ? (lockedTask() ? 'Check the inputs.' : 'Choose the task and resources, then check the inputs.')
+      : ready() ? (taskBlocker() || (lockedTask() ? 'Check the inputs.' : 'Choose the task and resources, then check the inputs.'))
         : 'Open an experiment setup whose runs are enabled and save your edits first.';
     window.dispatchEvent(new CustomEvent('new-run-gate', {detail: {ready: !!ready()}}));
     window.dispatchEvent(new CustomEvent('run-step-state', {detail: {
@@ -261,14 +262,36 @@
     if (state?.released || problem === 'refused' || (problem === 'unknown' && !state?.confirming)) return;
     void check();
   }, POLL_MS);
+  // Cached task metadata supplies labels only; eligibility uses this session's choices.
+  function taskFact(id) {
+    return taskChoices?.find(task => task.task_id === id) ||
+      window.consoleTask.tasks.find(task => task.task_id === id) || {task_id: id, label: id};
+  }
   function lockedTask() {
     const setup = window.experimentSetups?.current;
-    return setup?.group === 'task' ? window.consoleTask.tasks.find(task => task.task_id === setup.taskId) || null : null;
+    return setup?.group === 'task' ? taskFact(setup.taskId) : null;
   }
-  // Keep the locked task selected (unless a retained run already names its own task).
+  function taskBlocker() {
+    if (taskChoices === null) return 'Task resources are loading or unavailable. Reconnect to reload them.';
+    const locked = lockedTask();
+    const id = locked?.task_id || $('task').value;
+    const task = taskChoices.find(task => task.task_id === id);
+    if (locked && !task) return `Task ${locked.label} is no longer configured on this console. Reconnect to reload tasks.`;
+    if (task && !task.reusable_runs_root) return `Task ${task.label} has no Workflow runs folder. Configure reusable_runs_root for this task in the console configuration, then restart the console and reconnect.`;
+    if (!task) return taskChoices.some(task => task.reusable_runs_root)
+      ? 'Choose the task and resources, then check the inputs.'
+      : 'No task is configured for runs of saved workflows on this console.';
+    if (locked && $('task').value !== id) return 'The task selection does not match this experiment setup. Reopen the setup to reload its task.';
+    return '';
+  }
+  // A retained preparation owns its task; only new requests follow the setup lock.
   function applyLock() {
     const locked = lockedTask();
-    if (locked && !intent && $('task').value !== locked.task_id && [...$('task').options].some(v => v.value === locked.task_id)) { $('task').value = locked.task_id; invalidate(); }
+    if (locked && !intent) {
+      const selected = taskChoices?.some(task => task.task_id === locked.task_id && task.reusable_runs_root)
+        ? locked.task_id : '';
+      if ($('task').value !== selected) { $('task').value = selected; invalidate(); }
+    }
     controls();
   }
   window.addEventListener('experiment-setup', applyLock);
@@ -277,14 +300,17 @@
     const version = generation;
     const revision = session.revision;
     const project = editor.projectId;
+    const read = ++tasksRead;
     tasksRevision = revision;
     try {
       const values = (await session.choices()).tasks;
+      if (read !== tasksRead) return;
       if (!current(version, revision, project)) {
         tasksRevision = null;
         void tasks();
         return;
       }
+      taskChoices = values;
       const previous = $('task').value;
       const choices = values.filter(v => v.reusable_runs_root).map(v => option(v.task_id, v.label));
       $('task').replaceChildren(option('', 'Choose task and resources'), ...choices);
@@ -293,10 +319,14 @@
       }
       if ([...$('task').options].some(v => v.value === previous)) $('task').value = previous;
       if (intent) $('task').value = intent.payload.selection.task_id;
-      else if ($('task').value !== previous) invalidate();
+      else invalidate();
       if (!choices.length) status('No task is configured for runs of saved workflows on this console.');
       applyLock();
-    } catch (error) { if (!error.stale && current(version, revision, project)) { tasksRevision = null; status(error.message); } }
+    } catch (error) {
+      if (read === tasksRead && !error.stale && current(version, revision, project)) {
+        tasksRevision = null; taskChoices = null; status(error.message);
+      }
+    }
     controls();
   }
   window.addEventListener('workflow-editor-state', event => {
@@ -305,7 +335,7 @@
     if (JSON.stringify(editor) !== previous) { invalidate(); if (session.connected) void tasks(); }
   });
   session.subscribe(() => {
-    invalidate(); tasksRevision = null;
+    taskChoices = null; tasksRead++; tasksRevision = null; invalidate();
     if (session.connected) { void tasks(); if (intent) void check(); }
   });
   window.addEventListener('console-view', event => {
@@ -316,7 +346,7 @@
   $('version').addEventListener('change', () => { ids = null; invalidate(); });
   $('name').addEventListener('input', () => { nameTouched = true; invalidate(); });
   $('review').addEventListener('click', async () => {
-    if (!ready() || busy || !$('task').value || !$('name').value) return;
+    if (!ready() || taskBlocker() || intent || busy || !$('task').value || !$('name').value) return;
     ids ||= {run_id: crypto.randomUUID(), preparation_operation_id: crypto.randomUUID()};
     invalidate();
     const version = generation;
@@ -331,7 +361,7 @@
     status('Checking inputs…');
     try {
       const value = await api('review', selection, project);
-      if (!current(version, revision, project) || !ready()) return;
+      if (!current(version, revision, project) || !ready() || taskBlocker()) return;
       review = value;
       $('details').textContent = [
         `${value.effects}`,
@@ -359,7 +389,7 @@
     controls();
   });
   $('prepare').addEventListener('click', async () => {
-    if (!ready() || !review || busy || intent || !coordinator.eligible()) return;
+    if (!ready() || taskBlocker() || !review || busy || intent || !coordinator.eligible()) return;
     const exact = {
       version: 1, origin: location.origin, project: editor.projectId,
       // Display record only; payload binds the SHA-256 exactly as before.
@@ -396,6 +426,7 @@
     nameTouched = false;
     retained();
     invalidate();
+    applyLock();
     suggestName();
     window.dispatchEvent(new CustomEvent('run-start-over'));
     return true;

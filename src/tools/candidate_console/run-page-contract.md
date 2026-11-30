@@ -223,6 +223,22 @@ Editor projection adds `reusableSource` and `saving`. Generation/project/session
 fences invalidate stale task/review responses. Pending intent survives form/source
 changes. Successful preparation is not automatic candidate dispatch.
 
+New preparation task eligibility uses the controller's accepted `/api/choices`
+response for the current session, independently of the public `newRunGate.ready`
+editor/source readiness signal. Session changes immediately invalidate accepted
+choices; loading/errors cannot interpret cached `consoleTask.tasks` as current root
+configuration. A task-bound setup locks the task ID even when its metadata is absent.
+If its current choice has no `reusable_runs_root`, the task fact remains visible,
+any other-task selection is cleared, and both Check inputs and Prepare (including
+their event handlers) are blocked with task-specific Workflow runs folder guidance.
+A successful absent/empty choice list is authoritative; pending or superseded reads
+are not. Reconnect after configuration/restart reloads eligible task choices.
+Existing retained preparation task/request bytes remain authoritative for display,
+observation, Retry and Forget; Start over reapplies the current setup's lock.
+The backend's configured task/root admission remains unchanged. The Node-only
+`tests/browser/new_run_task_eligibility.mjs` witness executes the shipped controller
+with deferred session choices/reviews and actual setup/editor/session events.
+
 `reusable-intents.js` coordinates only the candidate and preparation records, keyed
 by the opaque operations store id from `/api/choices` and the editor project:
 `siderius.reusable-{candidate,preparation}.v2/<operations_store_id>/<project>`
