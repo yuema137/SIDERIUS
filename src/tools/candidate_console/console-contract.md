@@ -1151,9 +1151,14 @@ update). `experiment-setup` events carry `{setup, task}`.
 Run page: `#run-setup-header` reads "Setup: <label> · Task: <label of the setup's own task>" ("not bound to a
 configured task" for an "other" project). For a setup of the selected task, `new-run.js`
 hides `#new-run-task` and its label, shows `#new-run-task-fact` "Task: <label>" and keeps
-the select's value on that task (a retained preparation keeps its own task); the
-next-step lines then say "check the inputs" only. Admission is unchanged
-(`configured_capture` still refuses another task).
+the select's value on that task only when current-session choices enable reusable
+runs. A missing Workflow runs folder clears any previous other-task selection,
+disables Check inputs/Prepare and names the task and `reusable_runs_root` setting.
+Pending or failed choices do not confirm a missing folder from cached task metadata.
+A retained preparation keeps its own task selection/fact and observation/retry/forget
+behavior; after Start over the current setup lock applies again. Admission is
+unchanged (`configured_capture` still refuses another task). See the
+[preparation contract](run-page-contract.md#new-run-from-saved-reusable-source).
 
 **Runs of this setup** (`setup-runs.js`, `#setup-runs`, shown while a setup is open):
 on Run entry, a setup change, reconnect and Refresh (`#setup-runs-refresh`) it reads
