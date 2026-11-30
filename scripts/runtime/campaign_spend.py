@@ -45,11 +45,24 @@ import json
 import sys
 from collections.abc import Sequence
 from pathlib import Path
+from typing import Annotated
+
+from pydantic import Field, TypeAdapter
 
 #: Conservative blended $/1M tokens, used because the ledger records
 #: usage but not billed cost. Documented so the reported figure is
 #: auditable rather than mysterious.
 DEFAULT_COST_PER_MTOK_USD = 3.00
+
+_RATE = TypeAdapter(Annotated[float, Field(ge=0, allow_inf_nan=False)])
+
+
+def _rate_argument(value: str) -> float:
+    try:
+        rate = float(value)
+        return _RATE.validate_python(rate)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("rate must be finite and nonnegative") from exc
 
 
 def record_tokens(record: dict) -> int:
@@ -154,7 +167,12 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="provenance only, recorded in --json output; selects nothing",
     )
-    parser.add_argument("--cost-per-mtok", type=float, default=DEFAULT_COST_PER_MTOK_USD)
+    parser.add_argument(
+        "--cost-per-mtok",
+        type=_rate_argument,
+        default=DEFAULT_COST_PER_MTOK_USD,
+        help=f"Finite, nonnegative USD per 1M tokens (default {DEFAULT_COST_PER_MTOK_USD}).",
+    )
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
 
