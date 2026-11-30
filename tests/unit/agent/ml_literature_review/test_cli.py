@@ -347,6 +347,90 @@ def _cli_case(tmp_path, *, description="fixture task", metric_identity=None):
 
 
 class TestTaskBindingRefusals:
+    @pytest.mark.parametrize("stamp_kind", ["effective", "source", "wrong_direction", "unstamped"])
+    def test_formula_history_uses_selected_metric(self, monkeypatch, tmp_path, stamp_kind):
+        """Real CLI must accept effective history and refuse source-stamped formula
+        history before agent effects, without rebinding the executable metric."""
+        import yaml
+
+        from execute_tools.evaluation_metric import (
+            MetricIdentityConflictError,
+            resolve_bound_run_metric,
+        )
+        from workflows.task_composition import compose_run_task_bindings
+
+        argv, workspace, history = _cli_case(tmp_path)
+        manifest_path = tmp_path / "composition.yaml"
+        manifest = yaml.safe_load(manifest_path.read_text())
+        manifest["evaluation"] = {
+            "components": [
+                {
+                    "kind": "metric",
+                    "id": "quality",
+                    "metric": "accuracy",
+                    "meaning": "Prediction accuracy.",
+                }
+            ],
+            "selection": {
+                "kind": "formula",
+                "formula": {
+                    "family": "weighted_sum",
+                    "params": {
+                        "terms": [
+                            {
+                                "component": "quality",
+                                "weight": 1.0,
+                                "lower": 0.0,
+                                "upper": 1.0,
+                                "out_of_range": "refuse",
+                            }
+                        ]
+                    },
+                },
+            },
+        }
+        manifest_path.write_text(yaml.safe_dump(manifest))
+        composition = compose_run_task_bindings(str(manifest_path))
+        effective = composition.selection_metric_spec
+        assert effective.id != composition.metric.spec.id
+        stamp = None
+        if stamp_kind != "unstamped":
+            stamp = {
+                "metric_id": "accuracy" if stamp_kind == "source" else effective.id,
+                "direction": "lower" if stamp_kind == "wrong_direction" else "higher",
+            }
+        history.write_text(_history(metric_identity=stamp).model_dump_json())
+        captured = []
+        _install_stubs(monkeypatch, captured)
+        original_run = node_mod._run_cli_review
+
+        def check_source_binding(inp):
+            assert resolve_bound_run_metric().spec.id == "accuracy"
+            assert resolve_bound_run_metric().spec.direction == "higher"
+            original_run(inp)
+
+        monkeypatch.setattr(node_mod, "_run_cli_review", check_source_binding)
+        monkeypatch.setattr(sys, "argv", argv)
+        if stamp_kind in {"source", "wrong_direction"}:
+            monkeypatch.setattr(
+                node_mod,
+                "MLLiteratureReviewAgent",
+                lambda **kwargs: pytest.fail("contradictory formula history reached agent"),
+            )
+            with pytest.raises(MetricIdentityConflictError) as exc:
+                node_mod.main()
+            assert str(history) in str(exc.value)
+            assert str(manifest_path) in str(exc.value)
+            assert captured == []
+            assert not (workspace / "cache").exists()
+            assert not (workspace / "ml_literature_review_v1.json").exists()
+        else:
+            node_mod.main()
+            assert len(captured) == 1
+            assert captured[0].interpretation_evidence == local_typed_evidence(
+                _history(metric_identity=stamp)
+            )
+
     @pytest.mark.parametrize(
         "defect",
         [
