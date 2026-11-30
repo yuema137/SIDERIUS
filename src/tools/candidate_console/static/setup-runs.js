@@ -6,7 +6,13 @@
   'use strict';
   const $ = id => document.getElementById(id);
   const session = window.consoleSession;
-  let listedFor = null, sequence = 0;
+  let listedFor = null, displayedFor = null, sequence = 0;
+  const onRun = () => window.consoleNavigation?.view === 'run';
+  const binding = () => {
+    const setup = window.experimentSetups?.current;
+    return setup && session.connected
+      ? JSON.stringify([session.revision, session.operationsStoreId, setup.id, setup.taskId ?? null]) : null;
+  };
   const say = text => { $('setup-runs-status').textContent = text; };
   const when = value => { const time = new Date(value); return Number.isNaN(time.getTime()) ? String(value) : time.toLocaleString(); };
   function render(operations) {
@@ -24,15 +30,23 @@
     }
   }
   async function load(force = false) {
-    const setup = window.experimentSetups?.current, key = setup ? `${session.revision}/${setup.id}` : null;
+    const setup = window.experimentSetups?.current, key = binding();
     $('setup-runs').hidden = !setup;
-    if (!setup || !session.connected || (!force && listedFor === key)) return;
+    // The rendered region has its own binding: run events invalidate the cache hint.
+    // Reconcile even off Run, before any early return can leave another context visible.
+    if (displayedFor !== key) {
+      ++sequence; displayedFor = key; listedFor = null; render([]); say('');
+      $('setup-runs-refresh').disabled = !key;
+    }
+    if (!key) $('setup-runs-refresh').disabled = true;
+    if (!key || !onRun() || (!force && listedFor === key)) return;
     // A newer read (another setup, Refresh) replaces an in-flight one; only the newest renders.
     const mine = ++sequence;
-    $('setup-runs-refresh').disabled = true; say('Reading the runs of this setup…'); render([]);
+    const current = () => mine === sequence && binding() === key;
+    $('setup-runs-refresh').disabled = true; say('Reading the runs of this setup…');
     try {
       const value = await session.request(`operations?limit=50&project_id=${encodeURIComponent(setup.id)}`);
-      if (mine !== sequence || window.experimentSetups?.current?.id !== setup.id) return;
+      if (!current()) return;
       if (!Array.isArray(value?.operations)) throw new Error('unexpected list response');
       listedFor = key; render(value.operations);
       const count = value.operations.length;
@@ -43,17 +57,17 @@
       if (value.unreadable) notes.push(`${value.unreadable} record${value.unreadable === 1 ? '' : 's'} could not be verified and ${value.unreadable === 1 ? 'is' : 'are'} not listed.`);
       say(notes.join(' '));
     } catch (error) {
-      if (!error.stale && mine === sequence) { listedFor = null; say(`The runs of this setup could not be read: ${error.message}. Use Refresh to try again.`); }
-    } finally { if (mine === sequence) $('setup-runs-refresh').disabled = !session.connected; }
+      if (!error.stale && current()) { listedFor = null; render([]); say(`The runs of this setup could not be read: ${error.message}. Use Refresh to try again.`); }
+    } finally { if (current()) $('setup-runs-refresh').disabled = !session.connected; }
   }
   window.addEventListener('setup-run-observed', event => {
     if (event.detail.project === window.experimentSetups?.current?.id) {
       listedFor = null; if (onRun()) void load(true);
     }
   });
-  session.subscribe(() => { if (onRun()) void load(true); });
-  const onRun = () => window.consoleNavigation?.view === 'run';
-  window.addEventListener('experiment-setup', () => { if (onRun()) void load(); });
-  window.addEventListener('console-view', event => { if (event.detail.view === 'run') void load(true); });
+  session.subscribe(() => void load(true));
+  window.addEventListener('console-store', () => void load(true));
+  window.addEventListener('experiment-setup', () => void load());
+  window.addEventListener('console-view', event => void load(event.detail.view === 'run'));
   $('setup-runs-refresh').addEventListener('click', () => void load(true));
 })();
