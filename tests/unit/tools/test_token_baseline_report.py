@@ -450,7 +450,7 @@ def test_legal_rates_publish_report(tmp_path, rates, expected):
 def test_zero_usd_ceiling_publishes_only_positive_spend_alert(tmp_path: Path):
     """Zero is a valid strict ceiling; rendering its positive alert must not divide by zero."""
     rows = [
-        _make_row(iter_=1, prompt=200_000, completion=0),
+        _make_row(iter_=1, prompt=0, completion=100_000),
         _make_row(iter_=2, prompt=0, completion=0),
     ]
     aggs = aggregate_by_iter(rows)
@@ -463,7 +463,7 @@ def test_zero_usd_ceiling_publishes_only_positive_spend_alert(tmp_path: Path):
         context_prompt_threshold=50_000,
     )
     assert [alert.iter for alert in bloats] == [1]
-    assert bloats[0].usd == pytest.approx(2.0)
+    assert bloats[0].usd == pytest.approx(3.0)
     assert explosions == []
 
     workspace = tmp_path / "workspace"
@@ -483,6 +483,6 @@ def test_zero_usd_ceiling_publishes_only_positive_spend_alert(tmp_path: Path):
         == 0
     )
     report = (output / "v12_token_baseline.md").read_text()
-    assert "- iter **1**: $2.00 (above the $0.00 ceiling)" in report
+    assert "- iter **1**: $3.00 (above the $0.00 ceiling)" in report
     assert "- iter **2**:" not in report
     assert (output / "v12_top3_bloat.md").is_file()
