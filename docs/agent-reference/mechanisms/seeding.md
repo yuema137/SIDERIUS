@@ -376,12 +376,44 @@ carry it (constructor arguments, never prompt input).
   the same entry, so a task-owned probe in generated pytest inherits it; the
   generated test source is not changed.
 - `require_probe_seed` raises `MissingRunSeed` when no context is supplied or
-  inherited. Standalone implementor/validator CLIs are entry boundaries: they bind
+  inherited. Its diagnostic names the explicit bound `SeedContext` and the
+  `probe_seed_env` transport route. `SIDERIUS_PROBE_SEED_CONTEXT` contains
+  serialized `SeedContext` JSON, not a scalar seed. Malformed JSON or a value
+  that fails the context schema remains a validation error, with no fallback.
+  Standalone implementor/validator CLIs are entry boundaries: they bind
   `--run_seed` or generate a run seed (`core.seeding.resolve_run_seed`) and
   print the `[seed]` line.
 - `ValidatorOutput.probe_seed` records the context. The legacy generated
   pytest templates (LLM-visible prompt text with `torch.randint`) are
   unchanged and run unseeded inside their pytest child.
+
+For a probe rerun inside an existing run, reuse its bound `SeedContext`, including
+the same `run_seed` and `iteration`/`node_id`/`attempt` coordinates. Pass it
+explicitly to `run_bounded_probe(..., seed_context=bound_context)` or to the
+implementor/validator's `probe_seed` argument. In-process helpers do not
+automatically read the environment: `require_probe_seed` reads it only when its
+caller supplies the `environ` mapping.
+
+To rerun generated pytest that calls an inheriting probe helper such as
+`run_bounded_probe`, transport that same context through the existing helper:
+
+```python
+import os
+import subprocess
+import sys
+
+from core.probe_seeds import probe_seed_env
+
+# bound_context is the existing run's SeedContext; generated_test_path is its test.
+env = {**os.environ, **probe_seed_env(bound_context)}
+subprocess.run([sys.executable, "-m", "pytest", generated_test_path], env=env, check=True)
+```
+
+The helper sets `SIDERIUS_PROBE_SEED_CONTEXT` without rewriting generated test
+source. This transport applies to helpers that inherit the context; it does not
+seed the legacy templates' direct random draws. Do not generate a replacement
+run seed for an existing run's probe. Standalone CLI execution uses the entry
+boundary described above.
 
 ## Generated code
 
