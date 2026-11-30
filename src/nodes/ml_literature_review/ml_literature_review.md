@@ -101,7 +101,11 @@ has no `__path__` for a `__main__` lookup.
 The CLI reads the upstream `InterpretationOutput` (`--experiment-history`, defaulting to `{workspace}/interpretation_{run_name}.json` — the same persisted record the proposal agent's CLI reads), loads the node knobs from the required `--lit_review_config` file with the same key mapping the workflow uses (`_build_lit_review_input`), resolves `task_description` from the active task declaration, builds a validated `LiteratureReviewInput`, runs the agent (the same `run()` the workflow calls), and writes `{workspace}/ml_literature_review_{run_name}.json`.
 
 If the history carries `metric_identity`, its `metric_id` and `direction` must
-match the supplied task's metric. A conflict names both history and manifest and
+match the supplied task's effective selection metric. Formula selection uses its
+generated `evaluation.weighted_sum.v1.<sha256>` identity and `higher` direction;
+without formula selection this is the executable source metric. The CLI passes
+the composed selection declaration explicitly and keeps the executable source
+metric binding unchanged. A conflict names both history and manifest and
 refuses before agent/provider construction. An absent stamp remains accepted for
 existing scoreless histories; a matching metric pair does **not** establish full
 task compatibility. Missing/invalid manifests, referenced task configuration, data

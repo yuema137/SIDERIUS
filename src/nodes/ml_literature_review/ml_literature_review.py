@@ -41,7 +41,7 @@ import logging
 import re
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import ValidationError
 
@@ -73,6 +73,9 @@ from core.generated_artifact_name import validate_generated_artifact_name
 from core.layout import checkout_root, require_checkout
 from core.record_encoding import decode_record, record_json
 from nodes.llm_settings import literature_bridge_arguments
+
+if TYPE_CHECKING:
+    from execute_tools.evaluation_metric import MetricSpec
 
 logger = logging.getLogger(__name__)
 
@@ -1103,13 +1106,14 @@ def _build_arg_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _build_cli_input(args: argparse.Namespace) -> LiteratureReviewInput:
-    """Load standalone inputs under the caller's active task composition."""
+def _build_cli_input(
+    args: argparse.Namespace, *, selected_metric: MetricSpec
+) -> LiteratureReviewInput:
+    """Load standalone inputs against the composition's effective selection metric."""
     from execute_tools.evaluation_metric import (
         MetricIdentityKey,
         StampedMetricSpec,
         reconcile_metric_identity,
-        resolve_bound_run_metric,
     )
 
     if args.experiment_history is not None:
@@ -1121,8 +1125,6 @@ def _build_cli_input(args: argparse.Namespace) -> LiteratureReviewInput:
         local_typed_evidence,
     )
 
-    bound_metric = resolve_bound_run_metric()
-    assert bound_metric is not None  # main() owns the full composition lifetime.
     stamp = experiment_history.metric_identity
     reconcile_metric_identity(
         [
@@ -1133,7 +1135,7 @@ def _build_cli_input(args: argparse.Namespace) -> LiteratureReviewInput:
                 else None,
             )
         ],
-        bound=bound_metric.spec,
+        bound=selected_metric,
         bound_label=f"task composition {args.task_composition}",
     )
 
@@ -1201,7 +1203,7 @@ def _run_bound_cli(args: argparse.Namespace) -> None:
 
     composition = compose_run_task_bindings(args.task_composition)
     with bind_run_task_composition(composition, physical_data_root=args.data_dir):
-        agent_input = _build_cli_input(args)
+        agent_input = _build_cli_input(args, selected_metric=composition.selection_metric_spec)
         _run_cli_review(agent_input)
 
 
