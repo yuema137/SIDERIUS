@@ -247,6 +247,7 @@ def test_generated_name_guard_bytes_remain_in_assembly_identity(monkeypatch):
         "workflows/research_history.py",
         "workflows/plugin_staging.py",
         "nodes/ml_hyperparameter_tune_agent/probe_data.py",
+        "nodes/ml_hyperparameter_tune_agent/attempt_failure_record.py",
         "core/training_seeds.py",
         "core/seeding.py",
         "execute_tools/task_data_path.py",

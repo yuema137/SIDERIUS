@@ -8,6 +8,7 @@ What belongs here: every ``ExperimentRecord`` a round can produce — success,
 skip, resource-admission refusal, execution failure, scoring refusal — plus the
 status vocabulary they share, the failure classification that chooses between
 them, and the single ``_emit_record`` validate/persist seam.
+The pure caught-failure builder is delegated to ``attempt_failure_record``.
 
 One seam, deliberately: a second record builder that "just differs slightly at
 this call site" is how status vocabularies drift apart, and the resume path
@@ -64,6 +65,10 @@ from execute_tools.training_history import (
 )
 
 # --- node-local, one-way (Step 07 PR 07b, C7d) -------------------------------
+from nodes.ml_hyperparameter_tune_agent.attempt_failure_record import (
+    _build_attempt_failure_record as _build_attempt_failure_record,
+)
+
 # `finalize_run_output` below assembles the run's output, so it consumes the
 # policy that selects the best records and the feedback the next agent reads.
 # records -> policy, feedback (both leaves); runtime -> records. Still acyclic,

@@ -176,6 +176,7 @@ from nodes.ml_hyperparameter_tune_agent.records import (
     RESOURCE_ADMISSION_STATUS,
     _attach_runtime_evidence,
     _attribution_reason,
+    _build_attempt_failure_record,
     _build_denoised_filename,
     _build_execution_failure_record,
     _build_resource_admission_record,
@@ -1830,35 +1831,23 @@ class HyperparamTuningAgent:
                     # ceiling, and this handler must stay a substitution.
                     disposition = classify_attempt_failure_disposition(e, failure_type=failure_type)
                     traceback_summary = traceback.format_exc()[-4000:]
-                    failure_record = {
-                        "record_type": "attempt_failure",
-                        "exp_id": exp_id,
-                        "status": disposition.status,
-                        "model_type": model_type,
-                        "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
-                        "file_index": file_index,
-                        "params": record_params,
-                        "logical_round": round_index,
-                        "attempt_index": total_attempts,
-                        "failure_stage": stage.name,
-                        "failure_type": failure_type,
-                        "failure_reason": failure_reason,
-                        "proposed_config": record_params,
-                        "traceback_summary": traceback_summary,
-                        "counts_toward_completed_rounds": False,
-                        "counts_toward_attempt_budget": (disposition.counts_toward_attempt_budget),
-                        "memory": {
-                            "expert_advice_followed": expert_advice_str,
-                            "hypothesis": hypothesis,
-                            **disposition.memory_narrative(
-                                failure_stage=stage.name,
-                                failure_reason=failure_reason,
-                                record_params=record_params,
-                            ),
-                            "round_index": round_index,
-                            "attempt_in_round": attempt_in_round,
-                        },
-                    }
+                    failure_record = _build_attempt_failure_record(
+                        exp_id=exp_id,
+                        model_type=model_type,
+                        timestamp=time.strftime("%Y-%m-%d %H:%M:%S"),
+                        file_index=file_index,
+                        record_params=record_params,
+                        round_index=round_index,
+                        total_attempts=total_attempts,
+                        failure_stage=stage.name,
+                        failure_type=failure_type,
+                        failure_reason=failure_reason,
+                        traceback_summary=traceback_summary,
+                        disposition=disposition,
+                        expert_advice_str=expert_advice_str,
+                        hypothesis=hypothesis,
+                        attempt_in_round=attempt_in_round,
+                    )
                     _apply_preflight_failure_fields(failure_record, e)
                     _apply_watchdog_failure_fields(failure_record, e)
                     try:
