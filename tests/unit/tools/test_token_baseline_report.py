@@ -15,12 +15,15 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+import warnings
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pytest
 
 from agent.schemas.telemetry import TokenUsageRow
+from tools import build_token_baseline_report as report_builder
 from tools.build_token_baseline_report import (
     DEFAULT_RATE_COMPLETION,
     DEFAULT_RATE_PROMPT,
@@ -36,6 +39,7 @@ from tools.build_token_baseline_report import (
     render_baseline_report,
     render_top3_bloat_report,
 )
+from tools.validate_token_usage_jsonl import lint as lint_jsonl
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
@@ -372,10 +376,12 @@ def test_late_top3_render_failure_preserves_report_pair(tmp_path, capsys, existi
         for name, content in sentinels.items():
             (output / name).write_bytes(content)
 
-    with pytest.raises(OverflowError):
-        main(["--workspace", str(workspace), "--output-dir", str(output)])
-
-    assert capsys.readouterr().out == ""
+    assert main(["--workspace", str(workspace), "--output-dir", str(output)]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == (
+        "[ERROR] numeric report computation failed: top3 share; refusing report pair.\n"
+    )
     if existing_reports:
         assert {path.name: path.read_bytes() for path in output.iterdir()} == sentinels
     else:
@@ -515,3 +521,147 @@ def test_zero_usd_ceiling_publishes_only_positive_spend_alert(tmp_path: Path):
     assert "- iter **1**: $3.00 (above the $0.00 ceiling)" in report
     assert "- iter **2**:" not in report
     assert (output / "v12_top3_bloat.md").is_file()
+
+
+@pytest.mark.parametrize("existing_reports", [False, True])
+@pytest.mark.parametrize(
+    ("case", "options", "operation"),
+    [
+        ("token conversion", [], "token observation"),
+        ("iteration conversion", [], "token trend"),
+        ("leaf multiplication", ["--rate-prompt=1e308"], "USD cost"),
+        ("aggregate multiplication", ["--rate-prompt=1e308"], "USD cost"),
+        ("token intermediate", ["--rate-prompt=0", "--rate-completion=0"], "token trend"),
+        ("USD intermediate", ["--rate-prompt=1e200"], "USD trend"),
+        ("USD hidden intermediate", ["--rate-prompt=1e166"], "USD trend"),
+        ("tiny threshold", ["--bloat-usd-threshold=1e-320"], "alert multiplier"),
+        ("component growth", [], "component growth"),
+    ],
+)
+def test_numeric_refusal_preserves_pair(
+    tmp_path, capsys, existing_reports, case, options, operation
+):
+    """Distinct lint-valid numeric owners refuse before directory creation or either replacement."""
+    if case == "token conversion":
+        rows = [_make_row(iter_=1, prompt=10**400, completion=0)]
+    elif case == "iteration conversion":
+        second = _make_row(iter_=2, prompt=2, completion=0).model_dump()
+        second["iter"] = 10**400  # Keep a real ISO timestamp independent of the iteration.
+        rows = [_make_row(iter_=1, prompt=1, completion=0), TokenUsageRow.model_validate(second)]
+    elif case == "leaf multiplication":
+        rows = [_make_row(iter_=1, prompt=2, completion=0)]
+    elif case == "aggregate multiplication":
+        rows = [
+            _make_row(iter_=1, label="first", prompt=1, completion=0),
+            _make_row(iter_=1, label="second", prompt=1, completion=0),
+        ]
+    elif case == "token intermediate":
+        rows = [
+            _make_row(iter_=1, prompt=10**200, completion=0),
+            _make_row(iter_=2, prompt=2 * 10**200, completion=0),
+        ]
+    elif case in {"USD intermediate", "USD hidden intermediate"}:
+        rows = [
+            _make_row(iter_=1, prompt=1, completion=0),
+            _make_row(iter_=2, prompt=2, completion=0),
+        ]
+    elif case == "tiny threshold":
+        rows = [_make_row(iter_=1, prompt=100_000, completion=0)]
+    else:
+        rows = [
+            _make_row(iter_=1, components={"candidates_markdown": 1}),
+            _make_row(iter_=2, components={"candidates_markdown": 10**400}),
+        ]
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    ledger = workspace / "token_usage.jsonl"
+    _write_jsonl(ledger, rows)
+    assert lint_jsonl(ledger) == ([], [])
+    output = tmp_path / "reports"
+    sentinels = {"v12_token_baseline.md": b"old baseline", "v12_top3_bloat.md": b"old top3"}
+    if existing_reports:
+        output.mkdir()
+        for name, content in sentinels.items():
+            (output / name).write_bytes(content)
+    assert main(["--workspace", str(workspace), "--output-dir", str(output), *options]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == (
+        f"[ERROR] numeric report computation failed: {operation}; refusing report pair.\n"
+    )
+    if existing_reports:
+        assert {path.name: path.read_bytes() for path in output.iterdir()} == sentinels
+    else:
+        assert not output.exists()
+
+
+def test_defensive_cost_sum_and_usd_conversion():
+    """A near-max sum tests the defensive owner, not a small attainable ledger cost."""
+    with pytest.raises(report_builder.NumericReportError, match="cumulative USD total"):
+        report_builder._sum_cost(1e308, 1e308, "cumulative USD total")
+    with pytest.raises(report_builder.NumericReportError, match="USD cost"):
+        CallStats(prompt_tok=10**400).usd(0.0, 0.0)
+
+
+def test_direct_sanity_ratio_overflow():
+    """Direct renderer coverage; earlier main conversions can preempt this boundary."""
+    aggs = aggregate_by_iter(
+        [
+            _make_row(iter_=1, prompt=1, completion=0),
+            _make_row(iter_=2, prompt=10**400, completion=0),
+        ]
+    )
+    with pytest.raises(report_builder.NumericReportError, match="sanity growth"):
+        render_top3_bloat_report(aggs, {}, "test", Path("workspace"), _RUN_ID)
+
+
+@pytest.mark.parametrize("value", [float("inf"), float("nan")])
+def test_nonfinite_fit_input_refuses_before_flat_shortcut(value):
+    """np.allclose accepts equal infinities, so flat detection must follow validation."""
+    with pytest.raises(report_builder.NumericReportError, match="linear trend"):
+        linear_slope([(1, value), (2, value)])
+
+
+def test_finite_approximate_flat_convention():
+    assert linear_slope([(1, 100.0), (2, 100.00001)]) == (0.0, 0.0)
+
+
+@pytest.mark.parametrize("failure", ["rank", "solver", "floating", "coefficient"])
+def test_fit_failure_mapping_restores_policy(monkeypatch, failure):
+    """Controlled library failures prove classification/restoration, not solver reachability."""
+
+    def broken_fit(*args):
+        if failure == "rank":
+            warnings.warn("controlled rank failure", np.exceptions.RankWarning, stacklevel=2)
+        elif failure == "solver":
+            raise np.linalg.LinAlgError("controlled solver failure")
+        elif failure == "floating":
+            raise FloatingPointError("controlled arithmetic failure")
+        return np.array([float("inf"), 0.0])
+
+    monkeypatch.setattr(np, "polyfit", broken_fit)
+    before_errors = np.geterr().copy()
+    before_filters = warnings.filters[:]
+    with pytest.raises(report_builder.NumericReportError, match="linear trend"):
+        linear_slope([(1, 1.0), (2, 2.0)])
+    assert np.geterr() == before_errors
+    assert warnings.filters == before_filters
+
+
+def test_fit_success_and_unrelated_failures_preserve_policy(monkeypatch):
+    before_errors = np.geterr().copy()
+    before_filters = warnings.filters[:]
+    assert linear_slope([(1, 1.0), (2, 2.0)])[0] == pytest.approx(1.0)
+    assert np.geterr() == before_errors
+    assert warnings.filters == before_filters
+
+    def unrelated(*args):
+        warnings.warn("unrelated warning", UserWarning, stacklevel=2)
+        raise ValueError("unrelated programming error")
+
+    monkeypatch.setattr(np, "polyfit", unrelated)
+    with pytest.warns(UserWarning, match="unrelated warning"):
+        with pytest.raises(ValueError, match="unrelated programming error"):
+            linear_slope([(1, 1.0), (2, 2.0)])
+    assert np.geterr() == before_errors
+    assert warnings.filters == before_filters
