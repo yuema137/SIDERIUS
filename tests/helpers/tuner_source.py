@@ -36,6 +36,7 @@ TUNER_MAIN = TUNER_PACKAGE / "ml_hyperparameter_tune_agent.py"
 
 #: The node-local submodules, in dependency order (leaves first).
 TUNER_SUBMODULES = (
+    TUNER_PACKAGE / "attempt_failure_record.py",
     TUNER_PACKAGE / "contracts.py",
     TUNER_PACKAGE / "policy.py",
     TUNER_PACKAGE / "records.py",
@@ -58,6 +59,7 @@ TUNER_SUBMODULES = (
 #: the path — which is the property those tests were written to defend.
 TUNER_LIFECYCLE = (
     ("ml_hyperparameter_tune_agent", "HyperparamTuningAgent.run"),
+    ("attempt_failure_record", "_build_attempt_failure_record"),
     ("planning", "prepare_attempt"),
     ("execution", "run_admission_preflight"),
     ("execution", "run_training"),

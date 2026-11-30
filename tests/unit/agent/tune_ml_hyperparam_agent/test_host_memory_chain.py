@@ -31,7 +31,6 @@ from __future__ import annotations
 
 import ast
 import sys
-from pathlib import Path
 
 import pytest
 
@@ -159,8 +158,8 @@ class TestHowTheAttemptIsAccounted:
     builds for a raised exception.
 
     Asserted through the AST rather than by running a full agent: the
-    `attempt_failure` literal is constructed inline inside `run()`'s
-    `except`, which cannot be called in isolation. Reading the literal is
+    `attempt_failure` literal is constructed by the pure builder called by
+    `run()`'s `except`. Reading the literal is
     honest about what is being checked -- that the ONE place these records
     are built sets both flags -- without pretending an end-to-end run
     happened.
@@ -178,7 +177,11 @@ class TestHowTheAttemptIsAccounted:
 
     @staticmethod
     def _attempt_failure_record_flags() -> dict[str, object]:
-        tree = ast.parse(Path(tuner.__file__).read_text())
+        import inspect
+
+        from nodes.ml_hyperparameter_tune_agent.records import _build_attempt_failure_record
+
+        tree = ast.parse(inspect.getsource(_build_attempt_failure_record))
         for node in ast.walk(tree):
             if not isinstance(node, ast.Dict):
                 continue
@@ -196,7 +199,7 @@ class TestHowTheAttemptIsAccounted:
                     for name, value in keys.items()
                     if isinstance(value, ast.Constant)
                 }
-        raise AssertionError("no attempt_failure record literal found in the tuner")
+        raise AssertionError("no attempt_failure record literal found in its builder")
 
     def test_a_blocked_preflight_consumes_an_attempt(self, adapted):
         """Otherwise a machine that stays busy could refuse forever inside

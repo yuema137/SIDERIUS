@@ -1,5 +1,10 @@
 # HyperparamTuningAgent
 
+`records.py` exposes the pure `_build_attempt_failure_record` implementation in
+`attempt_failure_record.py`. The attempt handler supplies the classified
+disposition, timestamp and traceback, then attaches runtime evidence and emits
+through the existing record seam. Construction preserves raw field order and
+the shared `params` / `proposed_config` dictionary; it does not own retry policy.
 
 ## Structured evaluation prompt context
 

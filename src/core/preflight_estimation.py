@@ -105,6 +105,7 @@ def estimation_assembly_digest() -> str:
             "nodes/ml_hyperparameter_tune_agent/probe_data.py",
             "nodes/ml_hyperparameter_tune_agent/phase_admission.py",
             "nodes/ml_hyperparameter_tune_agent/ml_hyperparameter_tune_agent.py",
+            "nodes/ml_hyperparameter_tune_agent/attempt_failure_record.py",
             "nodes/ml_hyperparameter_tune_agent/runtime.py",
             "nodes/ml_hyperparameter_tune_agent/feedback.py",
             "agent/schemas/hyperparam_tuning.py",

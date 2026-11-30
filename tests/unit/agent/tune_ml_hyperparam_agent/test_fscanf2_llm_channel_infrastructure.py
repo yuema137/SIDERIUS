@@ -28,6 +28,7 @@ attempts the loop spends.
 from __future__ import annotations
 
 import ast
+import inspect
 import tempfile
 from unittest.mock import patch
 
@@ -44,11 +45,12 @@ from nodes.ml_hyperparameter_tune_agent.ml_hyperparameter_tune_agent import (
     HyperparamTuningAgent,
 )
 from nodes.ml_hyperparameter_tune_agent.records import (
+    _build_attempt_failure_record,
     classify_attempt_failure_disposition,
 )
 from nodes.scoring_reference import ReferenceScores
 from tests.helpers.run_seed import TEST_RUN_SEED
-from tests.helpers.tuner_source import tuner_node_source
+from tests.helpers.tuner_source import TUNER_MAIN, tuner_node_source
 
 _REQUEST = httpx.Request("POST", "https://provider.invalid/v1/chat/completions")
 
@@ -128,20 +130,11 @@ def _drive_one_attempt(tmp_path, planning_error: BaseException) -> list[dict]:
 
 
 def _failure_record_dict() -> ast.Dict:
-    """The ``failure_record = {...}`` literal in the tuner's attempt handler.
-
-    Located by AST so the assertions below are about THAT dict and nothing
-    else in the node. Its absence is itself a failure: a rename means the
-    guard no longer watches what it claims to.
-    """
-    for node in ast.walk(ast.parse(tuner_node_source())):
-        if (
-            isinstance(node, ast.Assign)
-            and any(isinstance(t, ast.Name) and t.id == "failure_record" for t in node.targets)
-            and isinstance(node.value, ast.Dict)
-        ):
+    """The raw dictionary returned by the builder the attempt handler calls."""
+    for node in ast.walk(ast.parse(inspect.getsource(_build_attempt_failure_record))):
+        if isinstance(node, ast.Return) and isinstance(node.value, ast.Dict):
             return node.value
-    raise AssertionError("no `failure_record = {...}` assignment found in the tuner node")
+    raise AssertionError("no raw attempt-failure dictionary found in its builder")
 
 
 def _provider_errors() -> list[BaseException]:
@@ -158,6 +151,39 @@ def _provider_errors() -> list[BaseException]:
         APIStatusError("bad key", response=httpx.Response(401, request=_REQUEST), body=None),
         APIStatusError("rate limited", response=httpx.Response(429, request=_REQUEST), body=None),
     ]
+
+
+@pytest.mark.parametrize("error", [ValueError("bad plan"), APITimeoutError(request=_REQUEST)])
+def test_failure_builder_retains_caller_facts_and_parameter_aliases(error):
+    """The raw builder must preserve evidence and aliases before the emit seam validates it."""
+    params = {"model_config": {"depth": 2}, "train_config": {"batch_size": 4}}
+    original_params = repr(params)
+    disposition = classify_attempt_failure_disposition(error, failure_type=type(error).__name__)
+    original_disposition = disposition.model_dump()
+    record = _build_attempt_failure_record(
+        exp_id="synthetic_failure_001",
+        model_type="synthetic",
+        timestamp="2026-11-30 00:00:00",
+        file_index=6,
+        record_params=params,
+        round_index=1,
+        total_attempts=2,
+        failure_stage="planning",
+        failure_type=type(error).__name__,
+        failure_reason=str(error),
+        traceback_summary="caller captured traceback\n",
+        disposition=disposition,
+        expert_advice_str="caller advice",
+        hypothesis="caller hypothesis",
+        attempt_in_round=2,
+    )
+    assert record["params"] is record["proposed_config"] is params
+    assert record["timestamp"] == "2026-11-30 00:00:00"
+    assert record["traceback_summary"] == "caller captured traceback\n"
+    assert record["memory"]["expert_advice_followed"] == "caller advice"
+    assert record["memory"]["hypothesis"] == "caller hypothesis"
+    assert repr(params) == original_params
+    assert disposition.model_dump() == original_disposition
 
 
 class TestAProviderFailureIsClassifiedAsInfrastructure:
@@ -271,6 +297,12 @@ class TestProductionReachesTheBoundary:
         assert '"status": disposition.status,' in source
         assert "disposition.counts_toward_attempt_budget" in source
         assert "disposition.memory_narrative(" in source
+        assert any(
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "_build_attempt_failure_record"
+            for node in ast.walk(ast.parse(TUNER_MAIN.read_text()))
+        )
 
     def test_the_attempt_failure_record_holds_no_status_constant(self) -> None:
         """The two literals must be GONE from that dict, not merely shadowed.
