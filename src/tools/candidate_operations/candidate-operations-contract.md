@@ -372,6 +372,35 @@ identity binding (`slot.spawned`) and handle construction are outside the guard:
 a failure while binding an already-spawned child retains the entry for the
 existing liveness machinery.
 
+After `claim` returns, a failure in this reservation-publication interval while
+`spawn_attempted` is still false also attempts a fixed diagnostic in the existing
+private `operation.log`. `reservation_diagnostic.write_reservation_diagnostic`
+runs in the cleanup call's `finally`, after cleanup was attempted. Its internal
+typed JSON contains only `format="candidate-operation-submission-diagnostic/v1"`,
+the admitted `operation_id` and `request_digest`,
+`phase="host_reservation_publication"`, and `reason="submission_interrupted"`.
+No exception text, traceback, credentials, paths or terminal outcome is copied.
+The optional helper suppresses only its own construction/publication failures,
+including interrupts; the original exception still escapes when cleanup succeeds,
+or the cleanup exception escapes with the original as context when cleanup fails.
+It never runs once a wrapper spawn was attempted, including ambiguous spawn errors.
+
+The existing private write-once publisher preserves any prior log bytes without
+parsing, repair, append or replacement. A failed write may leave no diagnostic,
+or complete bytes if publication preceded the failure. SIGKILL, unwritable storage
+and collisions have no visibility guarantee. The diagnostic identifies an
+interrupted interval, not which writes or cleanup completed, whether a child
+exists, or whether retry/release is safe. Same-ID lookup still returns the
+existing operation without redispatch; logs confer no state, retry, cancel,
+release or native Completion authority. Failed claim publication, loop-resume
+reservation before this guard and post-spawn failures are outside this slice.
+
+Read the message through `log --kind operation` or the browser's **Operation** log
+selection; the browser still defaults to **Native**. Existing raw log reads return
+bounded actual file bytes with the same offsets and UTF-8 replacement, and do not
+parse or attest the diagnostic's JSON binding. Malformed log text remains inert.
+No public status/schema/UI fields or historical records are changed.
+
 An interruption inside `Popen` can leave an unconfirmed child. The existing
 policy revokes that grant while still holding the ledger lock and re-raises;
 this is not classified as a confirmed spawn failure. The placed-child
