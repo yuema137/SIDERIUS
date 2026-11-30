@@ -445,3 +445,44 @@ def test_legal_rates_publish_report(tmp_path, rates, expected):
     report = (output / "v12_token_baseline.md").read_text()
     assert f"**Cumulative USD across all observed iters**: {expected}" in report
     assert (output / "v12_top3_bloat.md").is_file()
+
+
+def test_zero_usd_ceiling_publishes_only_positive_spend_alert(tmp_path: Path):
+    """Zero is a valid strict ceiling; rendering its positive alert must not divide by zero."""
+    rows = [
+        _make_row(iter_=1, prompt=100, completion=0),
+        _make_row(iter_=2, prompt=0, completion=0),
+    ]
+    aggs = aggregate_by_iter(rows)
+    bloats, explosions = detect_alerts(
+        rows,
+        aggs,
+        DEFAULT_RATE_PROMPT,
+        DEFAULT_RATE_COMPLETION,
+        bloat_usd_threshold=0,
+        context_prompt_threshold=50_000,
+    )
+    assert [alert.iter for alert in bloats] == [1]
+    assert bloats[0].usd == pytest.approx(0.001)
+    assert explosions == []
+
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    _write_jsonl(workspace / "token_usage.jsonl", rows)
+    output = tmp_path / "reports"
+    assert (
+        main(
+            [
+                "--workspace",
+                str(workspace),
+                "--output-dir",
+                str(output),
+                "--bloat-usd-threshold=0",
+            ]
+        )
+        == 0
+    )
+    report = (output / "v12_token_baseline.md").read_text()
+    assert "- iter **1**: $0.0010 (above the $0.0000 ceiling)" in report
+    assert "- iter **2**:" not in report
+    assert (output / "v12_top3_bloat.md").is_file()
