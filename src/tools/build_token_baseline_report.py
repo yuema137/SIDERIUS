@@ -500,10 +500,15 @@ def render_baseline_report(
         )
         lines.append("")
         for b in bloats:
-            mult = b.usd / bloat_usd_threshold
-            lines.append(
-                f"- iter **{b.iter}**: {_fmt_usd(b.usd)} ({mult:.1f}× the {_fmt_usd(bloat_usd_threshold)} ceiling)"
-            )
+            if bloat_usd_threshold == 0:
+                lines.append(
+                    f"- iter **{b.iter}**: {_fmt_usd(b.usd)} (above the {_fmt_usd(bloat_usd_threshold)} ceiling)"
+                )
+            else:
+                mult = b.usd / bloat_usd_threshold
+                lines.append(
+                    f"- iter **{b.iter}**: {_fmt_usd(b.usd)} ({mult:.1f}× the {_fmt_usd(bloat_usd_threshold)} ceiling)"
+                )
         lines.append("")
     else:
         lines.append("### [BLOAT_ALERT]\n\n_None — no iter exceeded the threshold._\n")
