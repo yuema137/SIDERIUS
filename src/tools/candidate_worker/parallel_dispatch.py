@@ -180,8 +180,11 @@ def dispatch_parallel(body: GraphBody, budget: HostBudget) -> None:
             _collect_finished(body, running, clock)
             if body.done():  # the units just collected may have closed the body
                 break
+            terminal_before = len(body.evidence)
             node_id = body.next_node(frozenset(running))
             if node_id is None:
+                if len(body.evidence) > terminal_before:
+                    continue  # Readiness closed a node; collect exits before advancing again.
                 if running:
                     _collect(body, running, _wait_any(running), clock)
                 continue

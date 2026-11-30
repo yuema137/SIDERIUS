@@ -2090,8 +2090,12 @@ them. For the first ready node:
   for a running unit to finish. Strict FIFO: nothing overtakes the first ready
   unit.
 Before each readiness step the loop collects every unit that has already exited,
-in dispatch order, so a failure that already ended stops new dispatch; when no
-node is ready it waits for one (`POLL_SECONDS` = 0.05 s). A queued unit's
+in dispatch order, so a failure that already ended stops new dispatch. A readiness
+step that returns no node but adds terminal evidence advances the outer loop,
+collecting exited units again before the next readiness step. This permits
+successive route/dependency closures to reveal independent work while unrelated
+units run. With no new terminal evidence and no ready node, it waits for a unit
+(`POLL_SECONDS` = 0.05 s). A queued unit's
 `queued_event` is the last event before it queued and consumes no event of its
 own. The result is read, classified and routed exactly as in the serial loop. A nonzero unit exit is `failed`/`native_failure`. The trace
 stays declaration-ordered; nothing is aggregated by completion time.
