@@ -1281,6 +1281,14 @@ smaller candidates an `"interpolation"` label no probe ever earned.
 explicitly enabled. Its current CLI default is `0` (disabled), mapped to
 schema `None`; a supplied positive limit remains an opt-in harness guard.
 `--min_formal_batch_size` also defaults to `0` (disabled).
+If a formal attempt falls below that floor after scope-driven batch fitting,
+`run_admission_preflight` carries the existing typed
+`prepared.execution_provenance.training_batch_fit` receipt to the guardrail
+formatter. The printed `SKIPPED` message and saved rejection conclusion include
+its requested/resolved batch sizes and available sample count. No receipt
+preserves the existing floor diagnostic. This adds planner-visible failure
+context without changing the floor, role, retry, status or scope policy; the
+receipt is not reconstructed from record dictionaries or net resolution events.
 The former provisional 150,000-step default has been removed: step counts
 alone do not establish runtime across models, tasks or hardware.
 

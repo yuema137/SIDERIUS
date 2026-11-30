@@ -24,6 +24,7 @@ from typing import Any
 
 from pydantic import TypeAdapter
 
+from agent.schemas.execution_provenance import TrainingBatchFit
 from agent.schemas.hyperparam_tuning import ExperimentPlan, HyperparamTuningInput
 from agent.schemas.ordering import OrderingObservation, OrderingRefusalPhase, ResolvedOrdering
 from agent.skills.evaluate_vram_skill.evidence import preflight_memory_fields
@@ -1008,6 +1009,7 @@ def _evaluate_step_guardrails(
     max_steps_per_attempt: int | None,
     min_formal_batch_size: int | None,
     allow_extreme_steps: bool,
+    training_batch_fit: TrainingBatchFit | None = None,
 ) -> list[str]:
     """§5 secondary guardrails (RT5) — defense-in-depth only.
 
@@ -1030,10 +1032,18 @@ def _evaluate_step_guardrails(
             f"{max_steps_per_attempt} (§5)"
         )
     if is_formal and min_formal_batch_size is not None and batch_size < min_formal_batch_size:
-        violations.append(
+        reason = (
             f"formal batch_size {batch_size} below min_formal_batch_size "
             f"{min_formal_batch_size} (§5 launch-overhead pathology — V18 incident shape)"
         )
+        if training_batch_fit is not None:
+            reason += (
+                "; training scope batch_size clamped from "
+                f"{training_batch_fit.requested_batch_size} to "
+                f"{training_batch_fit.resolved_batch_size} for "
+                f"{training_batch_fit.available_samples} available samples"
+            )
+        violations.append(reason)
     return violations
 
 
@@ -1549,6 +1559,7 @@ def _check_and_record_guardrail_skip(
     task_scopes=None,
     data_dir: str | None = None,
     resolved_training_rows: int | None = None,
+    training_batch_fit: TrainingBatchFit | None = None,
 ) -> bool:
     """Run the §5 guardrails; on violation save the planner-visible
     record and return True (the attempt loop `continue`s). Single call
@@ -1584,6 +1595,7 @@ def _check_and_record_guardrail_skip(
         max_steps_per_attempt=agent_input.max_steps_per_attempt,
         min_formal_batch_size=agent_input.min_formal_batch_size,
         allow_extreme_steps=agent_input.allow_extreme_steps,
+        training_batch_fit=training_batch_fit,
     )
     if not violations:
         return False

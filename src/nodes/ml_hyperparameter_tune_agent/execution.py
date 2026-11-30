@@ -399,6 +399,7 @@ def run_admission_preflight(
         task_scopes=prepared.task_scopes,
         data_dir=time_data_dir,
         resolved_training_rows=prepared.resolved_training_rows,
+        training_batch_fit=prepared.execution_provenance.training_batch_fit,
     ):
         return AdmissionOutcome.next_attempt()
 
