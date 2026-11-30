@@ -22,6 +22,7 @@ import pytest
 from scripts.runtime.campaign_spend import (
     DEFAULT_COST_PER_MTOK_USD,
     RunNameError,
+    UnrepresentableCostError,
     estimated_cost_usd,
     record_tokens,
     roster_tokens,
@@ -259,3 +260,50 @@ def test_campaign_script_isolated_caller(tmp_path, rate, code, output):
         assert "rate must be finite and nonnegative" in result.stderr
     else:
         assert result.stderr == ""
+
+
+@pytest.mark.parametrize(
+    ("tokens", "rate"),
+    [(2_000_000, "1e308"), (10**400, "3")],
+    ids=["nonfinite-product", "integer-conversion-overflow"],
+)
+def test_unrepresentable_cost_refuses_helper_and_cli(tmp_path, tokens, rate):
+    """Legal ledger metadata must refuse unavailable estimates without publishing accounting."""
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    from tests.helpers.process_bounds import CHILD_PROCESS_BOUND_SECONDS
+
+    workspace = tmp_path / "run"
+    workspace.mkdir()
+    (workspace / "token_usage.jsonl").write_text(json.dumps({"tokens": {"total": tokens}}) + "\n")
+    script = Path(__file__).resolve().parents[3] / "scripts/runtime/campaign_spend.py"
+    environment = os.environ.copy()
+    environment.pop("PYTHONPATH", None)
+    for output_flags in ([], ["--json"]):
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-I",
+                str(script),
+                "--root",
+                str(tmp_path),
+                "--run-name",
+                "run",
+                f"--cost-per-mtok={rate}",
+                *output_flags,
+            ],
+            cwd=tmp_path,
+            env=environment,
+            capture_output=True,
+            text=True,
+            timeout=CHILD_PROCESS_BOUND_SECONDS,
+        )
+        assert result.returncode == 2
+        assert result.stdout == ""
+        assert result.stderr == "campaign_spend: estimated cost is not representable\n"
+
+    with pytest.raises(UnrepresentableCostError, match=r"^estimated cost is not representable$"):
+        estimated_cost_usd(tokens, float(rate))

@@ -42,6 +42,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -144,8 +145,19 @@ def roster_tokens(root: Path, run_names: Sequence[str]) -> int:
     return total
 
 
+class UnrepresentableCostError(ValueError):
+    """The estimated cost cannot be represented by the existing float calculation."""
+
+
 def estimated_cost_usd(tokens: int, per_mtok: float = DEFAULT_COST_PER_MTOK_USD) -> float:
-    return tokens / 1_000_000 * per_mtok
+    """Estimate cost, refusing overflow or a nonfinite computed result."""
+    try:
+        cost = tokens / 1_000_000 * per_mtok
+    except OverflowError as exc:
+        raise UnrepresentableCostError("estimated cost is not representable") from exc
+    if not math.isfinite(cost):
+        raise UnrepresentableCostError("estimated cost is not representable")
+    return cost
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -188,7 +200,11 @@ def main(argv: list[str] | None = None) -> int:
         print("0 0.00")
         return 0
     tokens = roster_tokens(args.root, run_names)
-    cost = estimated_cost_usd(tokens, args.cost_per_mtok)
+    try:
+        cost = estimated_cost_usd(tokens, args.cost_per_mtok)
+    except UnrepresentableCostError as exc:
+        print(f"campaign_spend: {exc}", file=sys.stderr)
+        return 2
     if args.json:
         print(
             json.dumps(
