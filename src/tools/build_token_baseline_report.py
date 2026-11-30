@@ -20,6 +20,15 @@ Both reports are fully rendered before creating the output directory or writing
 either file. A render failure leaves existing reports untouched; filesystem
 failures during publication are not transactional across the pair.
 
+Detected numeric failures (including shared token/USD fits and top3 ratios)
+refuse the complete pair with exit 1 and a bounded diagnostic. The fit retains
+polyfit and finite allclose-flat / fewer-than-two-point conventions. Component
+growth from zero intentionally retains its infinity sentinel. Missing provider
+usage still contributes zero reported tokens; costs are estimates, not invoices.
+Threshold admission and ordinary underflow are unchanged. Scoped RankWarning
+promotion restores warning filters but is not thread-safe on Python 3.12; this
+builder supports sequential CLI execution, not concurrent warning-policy use.
+
 Two alerts are reported (informational, exit 0):
 - ``[BLOAT_ALERT]`` when an iter's total USD exceeds the threshold (default
   $1.50/iter, the post-dehydration North Star — at V12 rates this fires
@@ -37,6 +46,7 @@ import argparse
 import json
 import math
 import sys
+import warnings
 from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
@@ -57,6 +67,36 @@ DEFAULT_BLOAT_USD_PER_ITER = 1.50  # post-dehydration North Star
 DEFAULT_CONTEXT_EXPLOSION_PROMPT_TOK = 50_000
 
 _RATE = TypeAdapter(Annotated[float, Field(ge=0, allow_inf_nan=False)])
+
+
+class NumericReportError(Exception):
+    """An owned report computation cannot produce a reliable numeric result."""
+
+
+def _finite(value: float, operation: str) -> float:
+    if not math.isfinite(value):
+        raise NumericReportError(operation)
+    return value
+
+
+def _as_float(value: int | float, operation: str) -> float:
+    try:
+        result = float(value)
+    except OverflowError as exc:
+        raise NumericReportError(operation) from exc
+    return _finite(result, operation)
+
+
+def _sum_cost(left: float, right: float, operation: str) -> float:
+    return _finite(left + right, operation)
+
+
+def _ratio(numerator: int | float, denominator: int | float, operation: str) -> float:
+    try:
+        result = numerator / denominator
+    except OverflowError as exc:
+        raise NumericReportError(operation) from exc
+    return _finite(result, operation)
 
 
 def _rate_argument(value: str) -> float:
@@ -105,7 +145,13 @@ class CallStats:
         self.chars_total += row.chars.total
 
     def usd(self, rate_prompt: float, rate_completion: float) -> float:
-        return (self.prompt_tok * rate_prompt + self.completion_tok * rate_completion) / 1_000_000
+        try:
+            cost = (
+                self.prompt_tok * rate_prompt + self.completion_tok * rate_completion
+            ) / 1_000_000
+        except OverflowError as exc:
+            raise NumericReportError("USD cost") from exc
+        return _finite(cost, "USD cost")
 
 
 @dataclass
@@ -213,27 +259,46 @@ def aggregate_by_iter(rows: list[TokenUsageRow]) -> dict[int, IterAgg]:
 # ---------------------------------------------------------------------------
 
 
-def linear_slope(iter_value_pairs: list[tuple[int, float]]) -> tuple[float, float]:
-    """Least-squares linear fit y = slope*x + intercept.
+def linear_slope(
+    iter_value_pairs: list[tuple[int, float]], *, operation: str = "linear trend"
+) -> tuple[float, float]:
+    """Fit observed points with polyfit, refusing invalid intermediate arithmetic.
 
-    Robust to missing iterations (e.g., a crashed iter that never wrote to
-    the JSONL): we fit on whatever points are present rather than indexing
-    by position. Returns (slope, R²). If <2 points, returns (0.0, 0.0).
-
-    Slope is in "value units per iter" — for prompt-token y, this is
-    tokens/iter; for USD y, this is USD/iter."""
+    Missing iterations are not zero-filled. Fewer than two points and finite
+    allclose-flat series retain the existing (0, 0) convention. Ordinary
+    underflow is allowed; overflow, invalid arithmetic and deficient fits refuse.
+    """
     if len(iter_value_pairs) < 2:
         return 0.0, 0.0
-    xs = np.array([p[0] for p in iter_value_pairs], dtype=float)
-    ys = np.array([p[1] for p in iter_value_pairs], dtype=float)
-    if np.allclose(ys, ys[0]):  # flat — slope=0, R² undefined → 0
-        return 0.0, 0.0
-    slope, intercept = np.polyfit(xs, ys, 1)
-    y_pred = slope * xs + intercept
-    ss_res = float(np.sum((ys - y_pred) ** 2))
-    ss_tot = float(np.sum((ys - ys.mean()) ** 2))
-    r_squared = 1.0 - ss_res / ss_tot if ss_tot > 0 else 0.0
-    return float(slope), r_squared
+    try:
+        with np.errstate(over="raise", invalid="raise", divide="raise", under="ignore"):
+            xs = np.array([p[0] for p in iter_value_pairs], dtype=float)
+            ys = np.array([p[1] for p in iter_value_pairs], dtype=float)
+            if not np.all(np.isfinite(xs)) or not np.all(np.isfinite(ys)):
+                raise NumericReportError(operation)
+            if np.allclose(ys, ys[0]):
+                return 0.0, 0.0
+            # Python 3.12 warning filters are process-global; sequential CLI only.
+            with warnings.catch_warnings():
+                warnings.simplefilter("error", np.exceptions.RankWarning)
+                slope, intercept = np.polyfit(xs, ys, 1)
+            _finite(float(slope), operation)
+            _finite(float(intercept), operation)
+            y_pred = slope * xs + intercept
+            if not np.all(np.isfinite(y_pred)):
+                raise NumericReportError(operation)
+            ss_res = _finite(float(np.sum((ys - y_pred) ** 2)), operation)
+            mean = _finite(float(ys.mean()), operation)
+            ss_tot = _finite(float(np.sum((ys - mean) ** 2)), operation)
+            r_squared = 1.0 - ss_res / ss_tot if ss_tot > 0 else 0.0
+            return float(slope), _finite(r_squared, operation)
+    except (
+        OverflowError,
+        FloatingPointError,
+        np.linalg.LinAlgError,
+        np.exceptions.RankWarning,
+    ) as exc:
+        raise NumericReportError(operation) from exc
 
 
 def per_label_slopes(
@@ -255,10 +320,10 @@ def per_label_slopes(
             cs = aggs[it].by_label.get(lbl)
             if cs is None or cs.n_calls == 0:
                 continue  # missing point — handled by polyfit on whatever's left
-            tok_pts.append((it, float(cs.prompt_tok + cs.completion_tok)))
+            tok_pts.append((it, _as_float(cs.prompt_tok + cs.completion_tok, "token observation")))
             usd_pts.append((it, cs.usd(rate_prompt, rate_completion)))
-        tok_slope, tok_r2 = linear_slope(tok_pts)
-        usd_slope, usd_r2 = linear_slope(usd_pts)
+        tok_slope, tok_r2 = linear_slope(tok_pts, operation="token trend")
+        usd_slope, usd_r2 = linear_slope(usd_pts, operation="USD trend")
         out[lbl] = {
             "tok_slope": tok_slope,
             "tok_r2": tok_r2,
@@ -356,8 +421,8 @@ def aggregate_component_growth(
             growth_x = math.inf
             growth_pct = math.inf
         else:
-            growth_x = cn / c0
-            growth_pct = (cn - c0) / c0
+            growth_x = _ratio(cn, c0, "component growth")
+            growth_pct = _ratio(cn - c0, c0, "component growth")
         verdict = (
             "bloating" if growth_pct > 0.30 else ("shrinking" if growth_pct < -0.10 else "bounded")
         )
@@ -457,8 +522,8 @@ def render_baseline_report(
         total = agg.total
         happy_usd = agg.happy.usd(rate_prompt, rate_completion)
         recov_usd = agg.recovery.usd(rate_prompt, rate_completion)
-        tot_usd = happy_usd + recov_usd
-        cum_usd += tot_usd
+        tot_usd = _sum_cost(happy_usd, recov_usd, "segmented USD total")
+        cum_usd = _sum_cost(cum_usd, tot_usd, "cumulative USD total")
         flags = []
         if it in bloat_iters:
             flags.append("[BLOAT]")
@@ -509,7 +574,7 @@ def render_baseline_report(
                     f"- iter **{b.iter}**: {_fmt_usd(b.usd)} (above the {_fmt_usd(bloat_usd_threshold)} ceiling)"
                 )
             else:
-                mult = b.usd / bloat_usd_threshold
+                mult = _ratio(b.usd, bloat_usd_threshold, "alert multiplier")
                 lines.append(
                     f"- iter **{b.iter}**: {_fmt_usd(b.usd)} ({mult:.1f}× the {_fmt_usd(bloat_usd_threshold)} ceiling)"
                 )
@@ -580,7 +645,11 @@ def render_top3_bloat_report(
             cells.append(f"`{k}`: {_fmt_int(c)}")
         while len(cells) < 3:
             cells.append("—")
-        share = 100.0 * top3_chars_sum / total_proposer_chars
+        try:
+            share = 100.0 * top3_chars_sum / total_proposer_chars
+        except OverflowError as exc:
+            raise NumericReportError("top3 share") from exc
+        _finite(share, "top3 share")
         lines.append(
             f"| {it} | {_fmt_int(agg.total.prompt_tok)} | "
             f"{cells[0]} | {cells[1]} | {cells[2]} | {share:.1f}% |"
@@ -619,7 +688,7 @@ def render_top3_bloat_report(
         "",
     ]
     iterN_total_prompt = aggs[iters_sorted[-1]].total.prompt_tok
-    growth_ratio = iterN_total_prompt / max(iter1_total_prompt, 1)
+    growth_ratio = _ratio(iterN_total_prompt, max(iter1_total_prompt, 1), "sanity growth")
     if growth_ratio < 1.5:
         lines.append(
             f"⚠️ **Sanity Floor tripped**: iter {iters_sorted[-1]} prompt-token total is "
@@ -727,38 +796,45 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     run_id = rows[0].run_id
 
-    aggs = aggregate_by_iter(rows)
-    label_slopes = per_label_slopes(aggs, args.rate_prompt, args.rate_completion)
-    bloats, explosions = detect_alerts(
-        rows,
-        aggs,
-        args.rate_prompt,
-        args.rate_completion,
-        args.bloat_usd_threshold,
-        args.context_prompt_threshold,
-    )
-    component_growth = aggregate_component_growth(aggs)
-    verdict = compute_verdict(component_growth)
+    try:
+        aggs = aggregate_by_iter(rows)
+        label_slopes = per_label_slopes(aggs, args.rate_prompt, args.rate_completion)
+        bloats, explosions = detect_alerts(
+            rows,
+            aggs,
+            args.rate_prompt,
+            args.rate_completion,
+            args.bloat_usd_threshold,
+            args.context_prompt_threshold,
+        )
+        component_growth = aggregate_component_growth(aggs)
+        verdict = compute_verdict(component_growth)
 
-    baseline_report = render_baseline_report(
-        aggs,
-        label_slopes,
-        bloats,
-        explosions,
-        args.rate_prompt,
-        args.rate_completion,
-        args.bloat_usd_threshold,
-        args.context_prompt_threshold,
-        args.workspace,
-        run_id,
-    )
-    top3_report = render_top3_bloat_report(
-        aggs,
-        component_growth,
-        verdict,
-        args.workspace,
-        run_id,
-    )
+        baseline_report = render_baseline_report(
+            aggs,
+            label_slopes,
+            bloats,
+            explosions,
+            args.rate_prompt,
+            args.rate_completion,
+            args.bloat_usd_threshold,
+            args.context_prompt_threshold,
+            args.workspace,
+            run_id,
+        )
+        top3_report = render_top3_bloat_report(
+            aggs,
+            component_growth,
+            verdict,
+            args.workspace,
+            run_id,
+        )
+    except NumericReportError as exc:
+        print(
+            f"[ERROR] numeric report computation failed: {exc}; refusing report pair.",
+            file=sys.stderr,
+        )
+        return 1
     args.output_dir.mkdir(parents=True, exist_ok=True)
     baseline_path = args.output_dir / args.baseline_name
     top3_path = args.output_dir / args.top3_name
