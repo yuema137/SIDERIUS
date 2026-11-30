@@ -433,7 +433,7 @@ def render_baseline_report(
         f"**Workspace**: `{workspace}`  ",
         f"**run_id**: `{run_id}`  ",
         f"**Iters captured**: {iters_sorted[0]}-{iters_sorted[-1]} ({len(iters_sorted)} total)  ",
-        f"**USD rates**: ${rate_prompt:.2f}/1M prompt + ${rate_completion:.2f}/1M completion (placeholder gpt-5.4)  ",
+        f"**USD rates**: ${rate_prompt:.2f}/1M prompt + ${rate_completion:.2f}/1M completion (flat-rate estimate from reported token counts)  ",
         f"**[BLOAT_ALERT] threshold**: {_fmt_usd(bloat_usd_threshold)}/iter (post-dehydration North Star)  ",
         f"**[CONTEXT_EXPLOSION] threshold**: {_fmt_int(context_prompt_threshold)} prompt tokens/call  ",
         "",
