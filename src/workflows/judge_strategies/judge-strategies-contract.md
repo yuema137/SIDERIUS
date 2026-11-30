@@ -339,13 +339,18 @@ under `on_failure` like call failures. The adaptor:
    select=adaptor.select, cardinality=derive_cardinality(select, distribute))` and
    refuse on any refusal. Validate a declared `Fallback.combine` by running the
    deterministic validation table on the adaptor with `combine` replaced by it.
-   Sum every adaptor's `static_call_bound` × iterations plus the JudgeStop bound and
-   refuse when it exceeds the locked `JudgeRoutes.max_judge_calls`; at run time,
-   refuse a call that would cross that cap.
+   At launch, `adaptor_llm.admit_llm_adaptors` sums each adaptor's
+   `strategy_call_bound` at its bound-source capacity × bodies, plus the JudgeStop
+   bound from `loop_stop.judge_call_bound`. Bodies is 1 without a loop, otherwise
+   `loop.final_iteration`. Refuse an absent locked `JudgeRoutes.max_judge_calls`
+   or a sum above it (D4). This is static admission, not a combined runtime call
+   counter; `loop_judge` separately checks the recorded stop-judge call count.
 3. **Invoke.** Build items with `strategy_items(admissible AdaptorItems in declared
    order)`; never invoke with zero admissible items (`rejected/no_admissible_input`).
-   Resolve `rubric` with `resolve_rubric_ref(strategy.rubric, task + experiment
-   rubrics)`; pass the task's composed `JudgeTaskBlocks` iff `guidance ==
+   Resolve `rubric` through `adaptor_llm._rubric` against the task-composed
+   `JudgeTaskDeclarations.rubrics` only; an unresolved reference raises
+   `UnsupportedRubricSource`, and experiment-owned rubrics are unsupported.
+   Pass the task's composed `JudgeTaskBlocks` iff `guidance ==
    "task_blocks"`. Assign `evidence_dir = candidate_control_dir(workspace,
    iteration=N)/adaptors/<id>.judge/`, unique per invocation and write-once. Pass the
    run lock's `JudgeRoutes` and a `JudgeRunContext` of the same iteration.
@@ -362,7 +367,11 @@ under `on_failure` like call failures. The adaptor:
    `AdaptorRecord.strategy_evidence` and the fallback kind in `AdaptorRecord.fallback`.
 5. **Replay.** Rebuild the same invocation from verified records and call
    `replay_llm_strategy(invocation, locked_routes, expected_sha256=<recorded>)`;
-   never call `run_llm_strategy` on readback or resume.
+   never call `run_llm_strategy` on readback or resume. `adaptor_llm.replay_context`
+   recomposes judge declarations from the referenced task manifest and restores
+   locked routes and recorded evidence anchors. It does not rerun
+   `admit_llm_adaptors` or its aggregate D4 bound check; invocation and evidence
+   validation during replay do not provide that admission guarantee.
 
 ## Validation evidence
 
