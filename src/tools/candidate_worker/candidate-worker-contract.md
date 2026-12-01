@@ -2004,14 +2004,15 @@ clamped to the budget:
   the maximum-weight antichain of the declared units
   (`max_weight_antichain`: weighted Dilworth via exact-rational max-flow). Each
   peak is reachable, though not necessarily in the same instant as the others;
-- `serial` (the operation's own `resources` declaration) is the floor of every
-  quantity: the run never reserves less than it declared (undeclared units run
-  alone under it). Unit id, ordinal, wall time and `time_budgeted` come from it;
+- `serial` (the operation's own `resources` declaration) is the floor of each
+  resource quantity: the run never reserves less than it declared (undeclared
+  units run alone under it). Unit id, ordinal, wall time and `time_budgeted` come
+  from it;
 - the GPU part is one slot (`gpu_count=1`, `vram_source="configured_cap"`);
-- clamp: each quantity is `max(min(peak, capacity), largest single
-  unit)`, where capacity is the largest slot's `effective_gib` for VRAM and the
-  budget totals for host memory, CPU slots and `max_concurrent_units` (for
-  `unit_slots`, whose least value is 1). A peak the host cannot hold is
+- clamp: each resource quantity is
+  `max(min(max(peak, serial), capacity), largest single unit, serial)`, where
+  capacity is the largest slot's `effective_gib` for VRAM and the budget totals
+  for host memory and CPU slots. A peak the host cannot hold is
   therefore admitted with less concurrency: units that do not fit together wait
   in FIFO order inside the grant. Every unit always fits its own envelope;
 - `require_units_fit` is the only parallel-specific refusal: a declared unit
@@ -2020,9 +2021,10 @@ clamped to the budget:
   `ParallelUnitTooLarge`, naming the unit, its capability, the largest slot (or
   budget total) and the remedy. Host admission refuses it
   `parallel_unit_exceeds_capacity` before any claim. The operation's own
-  `resources` (the floor of every quantity) are admitted like any serial run;
-- `unit_slots` is the clamped peak unit count, counted against the host's
-  `max_concurrent_units`.
+  `resources` floor is admitted like any serial run: if it exceeds capacity,
+  admission refuses `resource_refused` before any claim rather than shrinking it;
+- `unit_slots` is `max(min(peak unit count, max_concurrent_units), 1)`, counted
+  against the host's `max_concurrent_units`.
 Multi-GPU envelopes (one run's units spread over several slots under the ledger)
 are a 1.2 roadmap item; without a ledger, a run's own `parallel.budget` already
 places units on any of its slots.

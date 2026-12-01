@@ -264,6 +264,7 @@ def test_only_a_unit_that_fits_no_slot_is_refused_and_the_refusal_names_it(
     message = str(refused.value)
     assert "'check0'" in message and SLOT in message and "4.00 GiB" in message
     assert "parallel.capabilities" in message
+    _assert_unclaimed(host, store, too_big, children)
 
 
 def test_a_fully_declared_run_never_reserves_less_than_its_own_declaration(
@@ -313,3 +314,108 @@ def test_a_parallel_request_without_a_graph_profile_is_refused_typed(prepared, t
     )
     assert _code(launch) == "parallel_profile"
     assert _reservations(host) == ()
+
+
+def _assert_unclaimed(host, store, operation, children):
+    """Refused admission must leave neither durable ownership nor a child."""
+    from pathlib import Path
+
+    from tools.candidate_operations.host_ledger import locked_ledger, read_state
+
+    assert not _operation_dir(store, operation).exists()
+    assert not (Path(store.state_root) / "active.json").exists()
+    with locked_ledger(host.ledger_root) as root:
+        assert read_state(root).entries() == ()
+    assert children.children == []
+
+
+@pytest.mark.parametrize(
+    ("axis", "capacity", "expected"),
+    [("host_memory_gib", 4.0, (4.0, 4)), ("cpu_slots", 3, (6.0, 3))],
+)
+def test_host_resource_peak_is_clamped_per_axis(
+    prepared, tmp_path, children, axis, capacity, expected
+):
+    """Two builds need 6 GiB/4 CPUs together; each needs only 3 GiB/2 CPUs.
+
+    Losing either axis clamp would refuse this lawful run instead of reserving
+    the available capacity. Other resource axes remain below their host caps.
+    """
+    host = _ledger(tmp_path)
+    host = host.model_copy(update={"budget": host.budget.model_copy(update={axis: capacity})})
+    operation, store = _parallel(prepared), _store(tmp_path, "a")
+    assert submit_operation(store, operation, launch_environment=KEY, host=host).observation == (
+        "starting"
+    )
+    (reservation,) = _reservations(host)
+    reserved = reservation.placement.reserved
+    assert (reserved.host_memory_gib, reserved.cpu_slots) == expected
+    assert (reserved.vram_gib, reserved.unit_slots) == (3.0, 2)
+    grant = HostGrant.model_validate_json(
+        (_operation_dir(store, operation) / "host_grant.json").read_bytes()
+    )
+    assert grant.placement == reservation.placement
+    assert (
+        grant.placement.reserved.host_memory_gib,
+        grant.placement.reserved.cpu_slots,
+    ) == expected
+
+
+@pytest.mark.parametrize(
+    ("axis", "capacity", "required", "available"),
+    [
+        ("host_memory_gib", 2.5, "3.00 GiB host memory", "2.50 GiB"),
+        ("cpu_slots", 1, "2 CPU slots", "1"),
+    ],
+)
+def test_oversized_host_resource_unit_refuses_before_claim(
+    prepared, tmp_path, children, axis, capacity, required, available
+):
+    """Dropping an axis fit check must not turn a unit refusal into a run-floor refusal."""
+    host = _ledger(tmp_path)
+    host = host.model_copy(update={"budget": host.budget.model_copy(update={axis: capacity})})
+    operation, store = _parallel(prepared), _store(tmp_path, "a")
+    with pytest.raises(OperationFailure) as refused:
+        submit_operation(store, operation, launch_environment=KEY, host=host)
+    assert refused.value.detail.code == "parallel_unit_exceeds_capacity"
+    message = str(refused.value)
+    assert "'build0' (implementation)" in message and required in message
+    assert f"host budget declares {available}" in message
+    assert "parallel.capabilities" in message
+    _assert_unclaimed(host, store, operation, children)
+
+
+def test_gpu_unit_without_a_host_slot_refuses_before_claim(prepared, tmp_path, children):
+    """No GPU slot is a unit-capacity refusal, before any operation owns state."""
+    host = _ledger(tmp_path)
+    host = host.model_copy(update={"budget": host.budget.model_copy(update={"gpus": ()})})
+    operation, store = _parallel(prepared), _store(tmp_path, "a")
+    with pytest.raises(OperationFailure) as refused:
+        submit_operation(store, operation, launch_environment=KEY, host=host)
+    assert refused.value.detail.code == "parallel_unit_exceeds_capacity"
+    message = str(refused.value)
+    assert "'check0' (validation)" in message and "needs 1.50 GiB VRAM" in message
+    assert "host budget declares no GPU slot" in message and "parallel.capabilities" in message
+    _assert_unclaimed(host, store, operation, children)
+
+
+@pytest.mark.parametrize(
+    ("axis", "capacity", "floor"), [("host_memory_gib", 4.0, 5.0), ("cpu_slots", 3, 4)]
+)
+def test_peak_clamp_does_not_shrink_an_oversized_serial_floor(
+    prepared, tmp_path, children, axis, capacity, floor
+):
+    """Even when the parallel peak needs clamping, the serial declaration stays a floor.
+
+    Each build fits alone; both exceed capacity. Shrinking the larger serial
+    declaration in that clamp branch would wrongly admit an undercounted run.
+    """
+    host = _ledger(tmp_path)
+    host = host.model_copy(update={"budget": host.budget.model_copy(update={axis: capacity})})
+    operation, store = _parallel(prepared), _store(tmp_path, "a")
+    operation = operation.model_copy(update={"resources": SERIAL.model_copy(update={axis: floor})})
+    with pytest.raises(OperationFailure) as refused:
+        submit_operation(store, operation, launch_environment=KEY, host=host)
+    assert refused.value.detail.code == "resource_refused"
+    assert "resources declaration exceeds this host budget" in str(refused.value)
+    _assert_unclaimed(host, store, operation, children)
