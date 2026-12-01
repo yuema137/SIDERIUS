@@ -13,12 +13,14 @@ from pathlib import Path
 import numpy as np
 import pytest
 import torch
+from pydantic import ValidationError
 
 from agent.skills.validator_probe_worker import run_bounded_probe
 from core.probe_seeds import (
     PROBE_SEED_ENV,
     probe_process_seeds,
     probe_seed_context,
+    probe_seed_env,
     require_probe_seed,
 )
 from core.seeding import MissingRunSeed
@@ -107,12 +109,42 @@ def test_seeded_scope_repeats_draws_for_the_same_probe_context():
 def test_probe_without_a_seed_context_is_refused():
     """Fails if a probe silently runs unseeded (or invents a seed) when no
     context is supplied or inherited: only an entry boundary may generate."""
-    with pytest.raises(MissingRunSeed):
+    with pytest.raises(MissingRunSeed) as missing:
         require_probe_seed(None, {})
+    message = str(missing.value)
+    assert "pass the bound SeedContext explicitly" in message
+    assert "probe_seed_env(bound_context)" in message
+    assert "SIDERIUS_PROBE_SEED_CONTEXT to its serialized JSON" in message
+    assert "inheriting probe subprocess" in message
     with pytest.raises(MissingRunSeed):
         probe_seed_context(None, iteration=1, node_id=None, attempt=1)
     inherited = {PROBE_SEED_ENV: _context(2).model_dump_json()}
     assert require_probe_seed(None, inherited) == _context(2)
+
+
+def test_probe_rerun_inherits_the_bound_context_without_rewriting_source(tmp_path, monkeypatch):
+    """The documented environment helper must reach a real probe child with
+    the original run coordinates; serializing just run_seed loses that draw."""
+    plugin, record = _recording_plugin(tmp_path)
+    source = plugin.read_bytes()
+    for name, value in probe_seed_env(_context(2)).items():
+        monkeypatch.setenv(name, value)
+    verdict = run_bounded_probe(str(plugin), None)
+    assert all(verdict[:3]), verdict
+    assert record.read_bytes() == b"2141737277981433782"
+    assert plugin.read_bytes() == source
+
+
+@pytest.mark.parametrize("inherited", ["{invalid-json", "11"])
+def test_probe_rerun_refuses_malformed_context_before_candidate_import(
+    tmp_path, monkeypatch, inherited
+):
+    """Recovery requires SeedContext JSON, never a guessed scalar-seed fallback."""
+    plugin, record = _recording_plugin(tmp_path)
+    monkeypatch.setenv(PROBE_SEED_ENV, inherited)
+    with pytest.raises(ValidationError):
+        run_bounded_probe(str(plugin), None)
+    assert not record.exists()
 
 
 def test_standalone_cli_seed_honors_run_seed_and_prints_the_shared_line(capsys):

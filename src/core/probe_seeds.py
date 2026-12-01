@@ -52,8 +52,10 @@ def require_probe_seed(
     inherited = None if environ is None else environ.get(PROBE_SEED_ENV)
     if inherited is None:
         raise MissingRunSeed(
-            "a model probe requires its validation.probe SeedContext; seeds derive "
-            "from run_seed and only an entry boundary may generate one"
+            "a model probe requires its validation.probe SeedContext; pass the bound "
+            "SeedContext explicitly, or use probe_seed_env(bound_context) to set "
+            "SIDERIUS_PROBE_SEED_CONTEXT to its serialized JSON for an inheriting "
+            "probe subprocess"
         )
     return SeedContext.model_validate_json(inherited)
 
