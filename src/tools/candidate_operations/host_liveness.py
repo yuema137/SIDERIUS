@@ -68,16 +68,16 @@ class ReservationEvidence(PreviewModel):
 
     @property
     def ended(self) -> bool:
-        """Safe to release automatically: a positive child exit and no live session.
+        """Safe to release automatically: positive exit evidence and no live session.
 
         A missing sandbox identity is accepted only after the child ended: the
         sandbox is started with ``--die-with-parent``, so it cannot outlive a
         child that died before publishing it.
         """
         if self.child is None:
-            # No child ever bound or published itself: the entry is abandoned once
-            # the submitter that wrote it has positively exited (it was killed
-            # between writing the entry and spawning or binding a child).
+            # No child identity is bound or published. An exited submitter allows
+            # release even if a child already exists; that child's pre-dispatch
+            # reservation confirmation must reject the removed entry.
             return self.submitter == "exited" and self.sandbox is None
         return all(part.ended for part in self.parts())
 
@@ -156,8 +156,10 @@ def reservation_evidence(
 ) -> ReservationEvidence:
     """Evidence from the bound child identity (or its own ``process.json``) and sandbox.
 
-    Without any child identity, the recorded submitter's own status is read: a
-    submitter that positively exited never produced a child for this entry.
+    Without a bound or published child identity, read the recorded submitter's
+    status. Its positive exit permits sweeping the entry, but does not prove
+    that no child was spawned. A child already spawned must confirm that its
+    reservation is still held before dispatching native work.
     """
     child = bound or published_identity(state_root, operation_id, request_digest, PROCESS_FILE)
     sandbox = published_identity(state_root, operation_id, request_digest, SANDBOX_FILE)
