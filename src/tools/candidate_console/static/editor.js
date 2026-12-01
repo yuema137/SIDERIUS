@@ -634,6 +634,7 @@
     list = [...list.filter(item => item.group !== 'other'), ...list.filter(item => item.group === 'other')];
     shownSetups = list;
     const select = $('project'); select.replaceChildren();
+    select.hidden = list.length === 0;
     let others = null;
     for (const item of list) {
       if (item.group === 'other' && !others) { others = node('optgroup', '', select); others.label = 'Other workflows (no configured task)'; }
