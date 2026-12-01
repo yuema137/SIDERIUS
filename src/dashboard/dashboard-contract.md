@@ -219,7 +219,9 @@ The data source composes `execute_tools.persisted_ranking.corpus_order` and
 which direction. The HTTP boundary preserves that decision without inferring
 metric identity or direction. `LeaderboardEntry.rank` accepts `null`;
 `metric_ranking` carries the data source's reason for an unrankable row and is
-`null` for a ranked row. Finite legacy scores remain inspectable. The existing
+`null` for a ranked row. Ranked entries receive consecutive positional ranks
+starting at 1. Equal scores keep discovery order and receive distinct positions.
+Finite legacy scores remain inspectable. The existing
 status filter and `top_n` limit still apply; compatible ranked entries precede
 legacy unrankable entries within that limit. Conflicting declared identities
 leave the corpus unranked and include the conflict in the reason.
