@@ -27,6 +27,7 @@ from tests.unit.tools.candidate_operations.test_operation_scheduler import (
     processes,
 )
 from tests.unit.tools.candidate_worker.conftest import prepared
+from tests.unit.tools.candidate_worker.test_native import native_runner
 from tools.candidate_operations import CandidateOperation, submit_operation
 from tools.candidate_operations.host_ledger import HostScheduling
 from tools.candidate_operations.host_queue import wait_for_placement
@@ -39,7 +40,7 @@ from tools.candidate_worker.parallel_models import (
     admitted_run_budget,
 )
 
-__all__ = ["children", "prepared", "processes"]  # fixtures used by name
+__all__ = ["children", "native_runner", "prepared", "processes"]  # fixtures used by name
 
 SERIAL = OperationResources(gpu_count=0, host_memory_gib=1.0, cpu_slots=1, time_budgeted=False)
 
@@ -419,3 +420,94 @@ def test_peak_clamp_does_not_shrink_an_oversized_serial_floor(
     assert refused.value.detail.code == "resource_refused"
     assert "resources declaration exceeds this host budget" in str(refused.value)
     _assert_unclaimed(host, store, operation, children)
+
+
+def test_published_clamped_grant_reaches_real_worker_dispatch(
+    prepared, tmp_path, children, native_runner, monkeypatch
+):
+    """A worker using the whole host loses the ledger's narrower memory/CPU/unit limits.
+
+    Both budgets have 4 GiB VRAM, so GPU queue ordering alone cannot catch that
+    error. The persisted budget independently witnesses the reserved envelope.
+    The starter delays reported exits; this checks scheduler lifetimes, not
+    simultaneous computation. The operation child's forwarding bridge is outside
+    this direct launch witness.
+    """
+    from pathlib import Path
+
+    from core.runtime_control.scheduling import HostBudget
+    from tests.unit.tools.candidate_worker.test_parallel_dispatch import _Starter
+    from tools.candidate_worker import launch_candidate, parallel_dispatch
+    from tools.candidate_worker.graph_evidence import verify_graph_trace
+    from tools.candidate_worker.models import CandidateRunReceipt
+    from tools.candidate_worker.parallel_models import UnitReceipt
+
+    host, store = _ledger(tmp_path), _store(tmp_path, "dispatch")
+    operation = _parallel(prepared, validation_vram=3.0)
+    handle = submit_operation(store, operation, launch_environment=KEY, host=host)
+    assert handle.observation == "starting"
+    grant_bytes = (_operation_dir(store, operation) / "host_grant.json").read_bytes()
+    grant = HostGrant.model_validate_json(grant_bytes)
+    # Two 3 GiB checks have a 6 GiB peak, admitted into the host's 4 GiB slot.
+    reserved = grant.placement.reserved
+    assert (
+        reserved.vram_gib,
+        reserved.host_memory_gib,
+        reserved.cpu_slots,
+        reserved.unit_slots,
+    ) == (4.0, 6.0, 4, 2)
+    starter = _Starter(7, hold={"check0": 40, "check1": 40})
+    monkeypatch.setenv("CUDA_VISIBLE_DEVICES", SLOT)
+    monkeypatch.setattr(parallel_dispatch, "start_unit", starter)
+    receipt = launch_candidate(operation.request, host_grant=grant)
+    control = Path(receipt.workspace) / "candidate_run"
+    assert (control / "host_grant.json").read_bytes() == grant_bytes
+    budget = HostBudget.model_validate_json((control / "parallel_budget.json").read_bytes())
+    assert (
+        budget.source,
+        budget.host_memory_gib,
+        budget.cpu_slots,
+        budget.max_concurrent_units,
+    ) == ("host_reservation", 6.0, 4, 2)
+    assert len(budget.gpus) == 1
+    assert budget.gpus[0].uuid == SLOT
+    assert budget.gpus[0].ceiling.effective_gib == 4.0
+    assert receipt.status == "accepted", receipt.error
+    assert receipt.graph_trace is not None
+    assert receipt.graph_trace.scheduling == "parallel-v1"
+    assert {node.node_id: node.state for node in receipt.graph_trace.nodes} == {
+        "propose": "succeeded",
+        "build0": "succeeded",
+        "build1": "succeeded",
+        "check0": "succeeded",
+        "check1": "succeeded",
+    }
+    assert set(starter.envs) == {"propose", "build0", "build1", "check0", "check1"}
+    records = {
+        node: UnitReceipt.model_validate_json(
+            (control / "units" / node / "placement.json").read_bytes()
+        )
+        for node in starter.envs
+    }
+    expected = {
+        "propose": (0, None, 2.0, 1),
+        "build0": (0, None, 3.0, 2),
+        "build1": (0, None, 3.0, 2),
+        "check0": (1, 3.0, 1.0, 1),
+        "check1": (1, 3.0, 1.0, 1),
+    }
+    for node, record in records.items():
+        placement = record.placement
+        assert placement is not None
+        assert placement.budget_digest == budget.digest
+        unit = placement.reserved
+        assert (unit.gpu_count, unit.vram_gib, unit.host_memory_gib, unit.cpu_slots) == expected[
+            node
+        ]
+        assert placement.gpu_uuid == (SLOT if node.startswith("check") else None)
+    first, second = records["check0"], records["check1"]
+    assert second.queued_event is not None
+    assert second.queued_event < first.ended_event < second.started_event
+    assert not any({"check0", "check1"} <= set(active) for active in starter.overlaps)
+    launched = CandidateRunReceipt.model_validate_json((control / "launch.json").read_bytes())
+    verify_graph_trace(operation.request, launched, receipt)
