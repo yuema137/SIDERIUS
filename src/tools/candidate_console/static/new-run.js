@@ -95,7 +95,7 @@
     $('open').disabled = !session.connected || !intent || busy ||
       !coordinator.same('preparation', intent) || !prepared();
     $('prerequisites').textContent = !session.connected ? 'Connect to prepare a run.'
-      : intent ? 'This run uses the task and name below; start over to change them.'
+      : intent ? retainedTaskExplanation()
       : versionUnavailable() ? 'The selected version history is loading or unavailable. Wait for it to load, or choose Latest saved.'
       : ready() ? (taskBlocker() || (lockedTask() ? 'Check the inputs.' : 'Choose the task and resources, then check the inputs.'))
         : 'Open an experiment setup whose runs are enabled and save your edits first.';
@@ -266,6 +266,14 @@
   function taskFact(id) {
     return taskChoices?.find(task => task.task_id === id) ||
       window.consoleTask.tasks.find(task => task.task_id === id) || {task_id: id, label: id};
+  }
+  function retainedTaskExplanation() {
+    const setup = window.experimentSetups?.current;
+    const retainedTask = intent.payload.selection.task_id;
+    if (setup?.group === 'task' && setup.taskId && setup.taskId !== retainedTask) {
+      return `The current setup uses task "${taskFact(setup.taskId).label}". This retained preparation keeps task "${taskFact(retainedTask).label}" and its recorded name. Start over to prepare a new run using the current setup's task.`;
+    }
+    return 'This run uses the task and name below; start over to change them.';
   }
   function lockedTask() {
     const setup = window.experimentSetups?.current;

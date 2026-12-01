@@ -1,4 +1,4 @@
-/** #1159 N6: actual preparation controller, deferred choices/reviews and DOM events.
+/** #1159 N6/N7: actual preparation controller, deferred choices/reviews and DOM events.
  * No browser/server/provider effects; session and retained-operation boundaries are faked. */
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -146,6 +146,7 @@ test('retained B owns display and observation while setup A lacks root; Forget r
   await h.choose([a]); // B no longer offered for new preparations, but the retained operation survives.
   assert.equal(h.el('task').value, b.task_id);
   assert.equal(h.el('task-fact').textContent, 'Task: Task B');
+  assert.match(h.el('prerequisites').textContent, /current setup uses task "Task A".*retained preparation keeps task "Task B".*Start over.*current setup's task/);
   await h.respond({kind: 'prepare_reusable', state: 'unknown'}); // Finish Run-entry observation.
   assert.equal(h.el('check').disabled, false);
   assert.equal(h.el('dismiss').disabled, false);
@@ -162,6 +163,39 @@ test('retained B owns display and observation while setup A lacks root; Forget r
   assert.equal(h.el('task').value, '');
   assert.equal(h.el('task-fact').textContent, 'Task: Task A');
   await assertBlocked(h, /Task A.*reusable_runs_root/);
+  assert.doesNotMatch(h.el('prerequisites').textContent, /retained preparation/);
+});
+
+test('retained task explanation follows actual binding, not the selected console task', () => {
+  const stored = {project: 'setup', payload: {selection: {task_id: b.task_id, run_name: 'kept', preparation_operation_id: randomUUID()}}};
+  const h = harness({locked: a.task_id, stored});
+  const original = JSON.stringify(stored);
+  h.window.consoleTask.selectedId = b.task_id;
+  h.lock(a.task_id);
+  assert.match(h.el('prerequisites').textContent, /current setup uses task "Task A".*keeps task "Task B"/);
+  h.window.consoleTask.selectedId = a.task_id;
+  h.lock(b.task_id);
+  assert.equal(h.el('prerequisites').textContent, 'This run uses the task and name below; start over to change them.');
+  h.lock(a.task_id);
+  assert.match(h.el('prerequisites').textContent, /current setup uses task "Task A".*keeps task "Task B"/);
+  assert.equal(JSON.stringify(stored), original, 'binding changes preserve the recorded task, name and operation id');
+  assert.equal(h.posts().length, 0, 'binding refresh only changes presentation');
+  h.session.connected = false; h.publish();
+  assert.equal(h.el('prerequisites').textContent, 'Connect to prepare a run.');
+});
+
+test('retained explanation needs known current binding and falls back to task ids', () => {
+  const stored = {project: 'setup', payload: {selection: {task_id: 'removed-b', run_name: 'kept', preparation_operation_id: randomUUID()}}};
+  const h = harness({stored});
+  for (const binding of [null, {group: 'other', taskId: a.task_id}, {group: 'task'}, {group: 'task', taskId: ''}]) {
+    h.window.experimentSetups.current = binding;
+    h.emit('experiment-setup');
+    assert.equal(h.el('prerequisites').textContent, 'This run uses the task and name below; start over to change them.');
+  }
+  h.lock('removed-a');
+  assert.match(h.el('prerequisites').textContent, /current setup uses task "removed-a".*keeps task "removed-b"/);
+  assert.equal(h.el('task-fact').textContent, 'Task: removed-b');
+  assert.equal(h.posts().length, 0);
 });
 
 test('setup lock survives missing cached metadata and stale hidden-selector changes', async () => {

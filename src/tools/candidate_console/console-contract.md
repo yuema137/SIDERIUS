@@ -1159,7 +1159,14 @@ runs. A missing Workflow runs folder clears any previous other-task selection,
 disables Check inputs/Prepare and names the task and `reusable_runs_root` setting.
 Pending or failed choices do not confirm a missing folder from cached task metadata.
 A retained preparation keeps its own task selection/fact and observation/retry/forget
-behavior; after Start over the current setup lock applies again. Admission is
+behavior. When its recorded task differs from the actual current setup's known task
+binding (`experimentSetups.current`, group `task`, nonempty `taskId`), the preparation
+guidance names both tasks and explains that the retained preparation keeps its recorded
+task and name; Start over returns the new-run form to the current setup's task,
+subject to the normal input gates. Labels fall back to task ids when metadata is unavailable.
+The selected console task alone does not establish the current setup's binding.
+Equal-task, absent, pending and unbound/legacy setup bindings keep the generic retained
+guidance. After Start over the current setup lock applies again. Admission is
 unchanged (`configured_capture` still refuses another task). See the
 [preparation contract](run-page-contract.md#new-run-from-saved-reusable-source).
 
