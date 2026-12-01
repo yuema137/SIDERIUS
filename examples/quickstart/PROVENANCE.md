@@ -144,8 +144,10 @@ stale:
   see them disagree; the disagreement is real, explained here, and the
   §8 values are the ones that describe the pack you have.
 
-`quickstart.html` is a generated static rendering of the same notebook,
-labelled as such, and section-heading-synced by test.
+`quickstart.html` is a maintained static copy of `quickstart.ipynb`; there is
+no generator. Tests check that all notebook section headings are present and
+that indexed code-cell sources match exactly in notebook order. These checks
+do not establish full prose or output equality.
 
 ## Sampling seed contract (#1169)
 
