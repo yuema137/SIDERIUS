@@ -123,6 +123,17 @@ def test_persisted_program_records_its_seed_calls_and_keeps_its_source(tmp_path)
     ]
 
 
+def test_persisted_program_without_seed_calls_records_an_empty_audit(tmp_path):
+    """Fails if a no-call program loses its audit record or its original source."""
+    text = "def analyze(inputs, parameters, output_directory):\n    return {}"
+    program, _identity, source_path = _persist_program(tmp_path, text, keys=("seeded",))
+    source_bytes = text.encode("utf-8")
+    assert source_path.read_bytes() == source_bytes
+    assert program.source_sha256 == hashlib.sha256(source_bytes).hexdigest()
+    record = tmp_path / "generated_analysis" / "seed_calls" / f"{program.source_sha256}.json"
+    assert record.read_bytes() == b"[]"
+
+
 def test_scan_survives_source_too_deep_to_unparse_or_parse():
     """Red-team witness (#1116): valid source whose seed argument is a 331-term
     sum made ``ast.unparse`` raise RecursionError, which escaped into the
