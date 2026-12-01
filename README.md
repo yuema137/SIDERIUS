@@ -21,54 +21,164 @@
 **S**cientific **I**nquiry, **D**esign, **E**xploration, and **R**easoning
 **I**ntegrated **U**sing multi-agent **S**ystems
 
-**Turn your dataset and research question into an iterative ML experiment.**
-Work with your coding agent to define the task and write the experiment as a
-short Python workflow file; SIDERIUS then helps propose models, implement them,
-train and evaluate them, and use the results to guide the next iteration.
+**Develop supervised ML models through a recorded cycle of research and experiments.**
 
-![Physics time-series results: SIDERIUS validation R² against S4D references](docs/assets/results/physics.svg)
+Suppose you have a dataset and want to find a useful model. You need to decide
+what to try, implement it, train it, check the result and decide what to change.
+SIDERIUS provides research agents and execution tools for this cycle. It saves
+model code, measurements and iteration records so the next experiment can use
+what the previous one found.
 
-![Cancer gene identification: best Formal test AUPRC with adaptive test feedback, against TREE references](docs/assets/results/cancer.svg)
+Working with the framework involves two parts:
 
-Sources: [SIDERIUS paper (arXiv:2610.14024)](https://arxiv.org/abs/2610.14024) ·
-[TREE paper](https://doi.org/10.1038/s41551-024-01312-5) ·
-[Comparison data and evaluation conditions](docs/assets/results/provenance.md).
+- **Declare the task:** tell SIDERIUS what your data means, what a model must
+  predict and how you will judge its results.
+- **Use research capabilities:** ask it to review literature, propose a model,
+  implement it, check its code, train and tune it, or interpret the results.
 
-- **Run an experiment cycle:** go from a hypothesis to model code, measured results
-  and the next experiment, with a record of each iteration.
-- **Evaluate more than a score:** declare task-specific validity checks alongside
-  your metric, with controlled data access and reproducible evaluation rules.
-- **Choose how to explore:** start with a lightweight fixed workflow or let an
-  LLM orchestrator (your coding agent) compose research steps. Select models independently by role.
+You also choose **the policy for using those capabilities**: which step to call
+next, what evidence to pass along, how much compute to spend and when to stop.
+A saved workflow can specify this in advance. Your coding agent can also choose
+the next call as the research develops. The scientific task remains explicit
+in either case.
 
-Step-by-step tutorials, guides and case studies are on the
-[SIDERIUS website](https://siderius.scitra.org). This README covers what
-SIDERIUS is, installation and how to start with your coding agent.
+## Declare the scientific task
 
-See [supported providers and models](docs/reference/model-qualification.md) for
-required model capabilities and the configurations tested so far.
+Start with a small example: classify a row of four numbers into one of two
+classes. The shipped [synthetic Quickstart](examples/quickstart/README.md)
+contains a complete task package for this problem.
+
+| Scientific question | This example's declaration |
+| --- | --- |
+| What does a model read? | A batch of four-feature vectors, shaped `[B, 4]` |
+| What must it return? | Two class logits per row, shaped `[B, 2]` |
+| How does training measure error? | Cross entropy |
+| How do we compare predictions? | Accuracy on the declared evaluation rows; higher is better |
+| Which data may training use? | Two declared training shards; a separate shard supplies evaluation rows |
+| What other checks establish scientific validity? | This demonstration explicitly declares no task Health checks |
+
+A **task package** puts these decisions into declarations and Python plugins.
+The declarations describe the model interface, objective, metric and checks;
+the plugins implement task-specific work such as reading rows and computing
+the metric. A manifest selects these pieces. For this example it is
+[`quickstart.yaml`](configs/task_composition/quickstart.yaml).
+
+For instance, this excerpt from that manifest selects the training objective:
+
+```yaml
+objective:
+  config:
+    loss_type: ce
+    reduction: mean
+```
+
+The [complete manifest](configs/task_composition/quickstart.yaml) also names
+the data reader, accuracy implementation, model plugin and other declarations.
+The excerpt alone is not a task package. To use your own data, you supply these
+scientific meanings in your own project; you do not add dataset-specific rules
+to the framework. The [CSV classification template](examples/task_templates/csv_classification/README.md)
+is a starting point for real tabular data.
+
+For a scientific task, a good score may be insufficient. You might also need
+checks for forbidden information use or physically implausible predictions.
+SIDERIUS calls these **Health checks**: your task supplies the applicable
+checks and thresholds, and the run's Health policy determines whether failures
+invalidate a result or are recorded as evidence. The tiny Quickstart teaches
+the mechanics without claiming scientific validity.
+
+See [what a task package contains](docs/concepts/task-package.md) for the
+pieces to supply and [define a task](docs/guides/define-a-task.md) for their
+interfaces.
+
+## Use research capabilities
+
+Once the task is defined, you can organize the research work around it.
+Each **capability** performs a particular job with a structured request and
+result. It can use an LLM and its own tools internally; the caller supplies
+its required task context, evidence, settings and result storage.
+
+| Capability | What you give it | What it produces |
+| --- | --- | --- |
+| Interpret results | Task context and available experiment history | An interpretation that can guide the next proposal |
+| Review literature | A research question and search guidance | Literature findings and supporting references |
+| Propose a model | Task context, advice and available findings | A model proposal and implementation specification |
+| Implement a model | A model specification and task interface | Model code and implementation information |
+| Validate code | Generated implementation and validation context | A pass/fail result with findings before training |
+| Train & tune | A validated candidate, task and training settings | Training/tuning records, evaluation results and model artifacts |
+
+These jobs exchange typed inputs and outputs. A workflow connects them through
+named mappings that construct the next request from earlier results. The
+framework checks those connections; the available execution routes support
+specific combinations. The [workflow examples](examples/workflow_declarations/README.md)
+show complete, supported arrangements to copy.
+
+Follow the four-feature classifier through one such arrangement:
+
+```text
+Task + advice to start with a small baseline
+  → Propose: describe a classifier that reads four features and returns two logits
+  → Implement: write the model code
+  → Validate: check the implementation before training
+  → Train & tune: fit the candidate and evaluate its predictions
+  → Result: inspect the score, checks and recorded evidence
+```
+
+The native trainer owns optimization, validation and checkpoint handling;
+task plugins supply their declared model computation and scientific semantics.
+The execution core controls data access, execution, scoring and validity checks.
+An agent's explanation of a result does not replace those measurements.
+
+There is also an optional **Data Analysis** capability for running analysis
+code on task data under an explicit access policy. It needs separate task
+configuration and is not an extra step that can simply be inserted into every
+workflow. See [Data Analysis](src/nodes/data_analysis_agent/data_analysis_agent.md).
+
+<a id="choose-the-execution-workflow-or-orchestration"></a>
+
+## Choose the execution: workflow or orchestration
+
+The capabilities say **what work can be done**. The research policy says **how
+to organize that work**. For our classifier, you could run the four steps once,
+or interpret each result and try another model until a limit is reached.
+
+| Execution | Who chooses the next capability call? | What you write |
+| --- | --- | --- |
+| **Workflow** | You specify the steps, connections and supported loop/stop rules in advance | A saved `workflow.py` declaration |
+| **Orchestration** | Your coding agent chooses calls from the evidence available during the run | A caller script and explicit run constraints in your project |
+
+For a workflow, start with
+[`reusable_training.py`](examples/workflow_declarations/reusable_training.py):
+it declares Propose → Implement → Validate → Train & tune once.
+[`research_loop_request_input.py`](examples/workflow_declarations/research_loop_request_input.py)
+adds interpretation and repeats the research body at most three times. If a
+completed iteration does not improve and another iteration remains, it pauses
+for your input. You can inspect the steps, advice, training budgets and stop
+conditions before preparation.
+
+With orchestration, your agent might decide it needs a literature review before
+another proposal, or more analysis after an unexpected result. The
+[orchestration setup guide](src/tools/orchestration_setup/README.md) installs
+the capability instructions in your external project; you and your agent then
+write the caller and configure its permitted data access and resources.
+Installing those instructions does not create or launch a research run.
+
+Both routes use existing capability implementations and task interfaces.
+Choosing an outer research policy does not remove the task's data-access rules,
+training constraints or validity checks. Capabilities can still contain their
+own reasoning, retries and tuning. You express these choices through the
+supported workflow settings or caller code.
+
+A workflow is a useful first choice when you know the cycle you want to run.
+Orchestration gives the caller more room to adapt the research process, with
+more setup and potentially more LLM cost. The model used by your coding agent
+is separate from the models serving the research capabilities.
 
 <a id="start-with-your-coding-agent"></a>
 
 ## Quick start with your coding agent
 
-Before you start, you need:
-
-- **Python 3.12+ and uv.** After installation, use this checkout's own
-  `.venv/bin/python`.
-- **Your dataset location** and a **project folder outside this checkout** for
-  your task, settings and results.
-- **An NVIDIA GPU with CUDA** on the machine that runs training. There is no
-  CPU mode: a run that trains a model on a machine without one is refused before
-  any model call. Setup checks and the synthetic Quickstart checks run on CPU.
-- **Provider API keys** for real model calls (offline setup checks need none).
-  The command line and the experimental browser console read keys from
-  different places; see [API keys](docs/getting-started/installation.md#api-keys).
-- **bubblewrap**, the Linux sandbox that preparing and running a workflow use.
-  Run the [bubblewrap check](src/tools/workspace_sandbox/README.md#check-that-bubblewrap-works)
-  once on that machine.
-
-Clone the repository and install it:
+You need Python 3.12+ and uv. Keep your dataset and your research project
+outside this source checkout. Install the selected checkout with:
 
 ```bash
 git clone https://github.com/yuema137/SIDERIUS.git
@@ -76,253 +186,123 @@ cd SIDERIUS
 uv sync --group dev --frozen
 ```
 
-Then open the checkout in your coding agent (for example Claude Code or Codex).
-[Getting started](docs/getting-started/README.md) gives the ordered setup, where
-to put credentials, and every command that prepares, runs and reads a workflow.
+Use this checkout's own `.venv/bin/python` for subsequent commands.
+Real runs that train models also need:
 
-### What an experiment is made of
+- **An NVIDIA GPU with CUDA.** There is no CPU training mode; a training run
+  without a GPU is refused before any model call. Offline setup and synthetic
+  component checks can run on CPU.
+- **Provider API keys** for real model calls. Offline checks need none. Follow
+  [API keys](docs/getting-started/installation.md#api-keys) for the selected
+  entry point; the CLI and browser console read credentials differently.
+- **Linux and working bubblewrap** for preparing and running workflows.
+  Run the [bubblewrap check](src/tools/workspace_sandbox/README.md#check-that-bubblewrap-works)
+  on the execution machine.
 
-Your agent writes a few ordinary files in your project folder. You can read
-every setting before anything runs:
+### Inspect a small workflow offline
 
-1. **Task package** (`task.yaml` and the plugins it names): the science. It
-   says how to read your data, how it is split, what a model reads and
-   produces, the main score, and the Health checks that decide whether a model
-   is valid. See [what a task package contains](docs/concepts/task-package.md).
-2. **Workflow declaration** (`workflow.py`): the experiment. It lists the
-   research steps that run (for example Propose → Implement → Validate →
-   Train & tune), how results pass between them, your advice to each step,
-   training budgets and, for a research loop, its iteration limit and stop
-   conditions. [How a workflow is built](examples/workflow_declarations/README.md#how-a-workflowpy-is-built)
-   walks through a real one.
-3. **LLM profile** (`llm.json`): which model and provider serve each role.
-4. **Preparation request** (`reusable-request.json`): the run's own settings:
-   which `workflow.py` and `llm.json` to use, where results go, time limits,
-   GPU devices, network access and the *names* of the provider keys.
+From the installed checkout, inspect the complete one-pass example:
 
-`.venv/bin/python -m tools.candidate_prepare` reads the preparation request and
-captures exactly what will run, offline. `.venv/bin/python -m tools.candidate_operations submit`
-launches it only when you say so; the same tool reports status and logs, and
-stops, pauses or resumes a research loop between iterations. With
-orchestration (next section), a caller script and its sandbox settings take the
-place of `workflow.py` and the preparation request.
+```bash
+.venv/bin/python -m workflows.definition to-json \
+  --input examples/workflow_declarations/reusable_training.py
+```
 
-### Choose the execution: workflow or orchestration
+It prints structured workflow JSON to standard output. Look for the four
+nodes with `capability` values `proposal`, `implementation`, `validation` and
+`tuning`, then the `training_settings` and `preparation_options` sections.
+These show the work to perform, its budgets and your guidance.
 
-The task package is the same either way. What changes is **who decides the
-next research step**:
+This command reads and checks the declaration's structure. It does not prepare
+the task, call a provider or train a model. The [Quickstart notebook](examples/quickstart/quickstart.ipynb)
+([HTML](examples/quickstart/quickstart.html)) continues through synthetic data
+preparation, task inspection and an offline preparation check, then shows the
+commands for a real launch.
 
-| Execution | Who decides the next step | When to choose it |
-| --- | --- | --- |
-| **Workflow: lightweight starting point** | You do, in advance. `workflow.py` declares the steps and the loop; SIDERIUS executes that path without an extra LLM deciding each call. | You know the research loop you want, and you want predictable cost and a recorded, repeatable path. |
-| **Orchestration: flexible exploration** | Your coding agent does, at run time. Following the SIDERIUS toolkit installed in your project, it invokes research capabilities through a caller script it writes and runs (`scripts/caller.py`), and chooses each next call from the evidence so far. | You want the research process itself to adapt beyond a fixed sequence, and accept more setup and potentially higher LLM cost. |
+### Start on your own data
 
-In both, the deterministic core still owns data access, training, scoring and
-Health. `llm.json` selects the models *inside* each capability; the
-orchestrator (your coding agent) uses its own model. To set up
-orchestration, follow the [orchestration setup guide](src/tools/orchestration_setup/README.md).
+Open the checkout in your coding agent, such as Codex or Claude Code. For a
+classification task like the example, paste this request and replace the paths:
 
-**Workflow keeps coordination lightweight; orchestration offers more room to
-adapt the research process.** In the paper's TIDMAD comparison, fixed workflows
-had the lowest estimated LLM cost, while orchestration without the Data
-Analysis step (an agent that runs analysis code on your data) produced the most
-valid models and the best valid score. This demonstrates its potential, not a
-guarantee that orchestration wins on every task.
+```text
+Use SIDERIUS to develop a classifier from my CSV data in /data/my-classifier.
+Keep the task package and experiments in ~/classifier-research, outside the
+framework checkout. Help me define the feature/label columns, data splits,
+model input/output, training objective, validation metric and validity checks.
+Keep the test split out of search feedback.
 
-[![Paper Figure 3: valid and non-valid TIDMAD models versus estimated LLM cost](docs/assets/paper/figure3.svg)](docs/assets/paper/figure3.svg)
+Start with a small baseline and a one-pass workflow: Propose → Implement →
+Validate → Train & tune. Show me the task package, workflow.py, LLM profile,
+training budgets, preparation request, launch command and result paths before
+preparing or launching the run. Ask about scientific choices I have not supplied.
+```
 
-**Figure 3. Exploration and LLM cost on TIDMAD.** The left panel counts valid
-models; the right counts non-valid models. Costs are estimates and exclude GPU
-training. See the [paper](https://arxiv.org/abs/2610.14024) for the experimental
-conditions.
+Your agent follows the repository's
+[setup guidance](docs/agent-reference/siderius-setup-review/SKILL.md), inspects
+your data and hardware, and helps write the task and experiment files in your
+project. No global skill installation is needed. You review:
 
-### Choose how you work with your agent: Professional or Assistant
-
-**Professional and Assistant are the main ways to use SIDERIUS 1.1.** Both
-start with a short request to your coding agent. They describe how you
-collaborate, not software modes: both produce the same files and use the same
-commands, and both can use a workflow or orchestration. You can also write
-every file by hand.
-
-| Way of working | Who leads? |
+| File | What you are deciding |
 | --- | --- |
-| **Professional** | You choose the research plan; your agent helps implement it. |
-| **Assistant** | You describe the problem; your agent guides you through the choices. |
+| `task.yaml` and its declarations/plugins | Data meaning, model interface, objectives, metrics and task checks |
+| `workflow.py` | Capability calls, connections, advice, loop rules and training settings |
+| `llm.json` | Provider and model for each research role |
+| `reusable-request.json` | Task/workflow bindings, result location, resource/access settings and provider key names |
 
-#### Professional: bring your plan
+[Getting started](docs/getting-started/README.md#write-and-run-a-workflow-declaration)
+gives the ordered commands to prepare, launch, monitor and read the run.
+Preparation captures what will run offline; submission launches the prepared
+run. Real execution consumes GPU resources and incurs API charges.
 
-With a workflow, paste:
+<a id="choose-how-you-work-with-your-agent-professional-or-assistant"></a>
+<a id="professional-bring-your-plan"></a>
+<a id="assistant-describe-your-problem"></a>
 
-```text
-Use SIDERIUS in Professional style. My MNIST images and labels are in /data/mnist.
-Build a digit-classification task package in ~/mnist-research, then write the
-experiment as a workflow declaration ~/mnist-research/workflow.py: the interpreted
-training workflow as a research loop of at most three iterations. Keep the test
-split out of search feedback; optimize validation accuracy. Help me set model
-routing, training budgets and stop conditions, then show me workflow.py, the
-LLM profile, the preparation request and the result paths before preparing
-or launching anything.
-```
+You can bring a detailed research plan (**Professional**) or ask the agent to
+guide the choices (**Assistant**). These describe how you collaborate, not
+software modes. Both can use a workflow or orchestration, and you can author
+the files by hand. An optional [setup review](src/tools/setup_review/README.md)
+can help inspect supported configurations.
 
-With orchestration, paste instead:
-
-```text
-Use SIDERIUS in Professional style with orchestration. My MNIST images and labels
-are in /data/mnist. Build a digit-classification task package in ~/mnist-research.
-Keep the test split out of search feedback; optimize validation accuracy. Then set
-up orchestration in that project and its sandbox so you can choose which SIDERIUS
-capabilities to call and when, within the data-access rules and budgets we agree
-on. Show me the task package, the LLM profile, the sandbox settings and the caller
-before running anything.
-```
-
-#### Assistant: describe your problem
-
-Paste:
-
-```text
-Use SIDERIUS in Assistant style. I have MNIST images and labels in /data/mnist;
-help me build and evaluate a digit classifier. Follow this repository's setup
-guidance, help me choose workflow or orchestration, and prepare an external
-project with the environment, task package, workflow declaration (workflow.py)
-and the commands to prepare and run it.
-```
-
-Your agent follows the [setup guidance](docs/agent-reference/siderius-setup-review/SKILL.md):
-it inspects your data and hardware, helps agree on splits and metrics, prepares
-the environment and API-key setup, and saves the task and experiment in your own
-project. It shows the exact launch command and where to find results.
-No global skill installation is needed.
-
-Replace the example data and project paths with your own. In either style,
-you control the scientific choices and paid execution; the agent asks about
-missing decisions before launching. A [configuration review and HTML report](src/tools/setup_review/README.md)
-is optional. An experimental browser console can also show and run the same
-files; see [below](#try-the-browser-console-experimental).
+<a id="choose-models-by-role"></a>
 
 ### Choose models by role
 
-Every workflow run names an LLM profile: the preparation request's
-`llm_config_file` must point at one, and preparation refuses a request without
-it. For a first flow check, copy [`default.json`](configs/llm/default.json)
-into your project as `llm.json`. It uses **GPT-5.6 Luna for every role**, with
-`medium` reasoning and one transport attempt per call (no automatic retry after
-a 429/5xx response). Start with a small flow check; stronger models are an
-explicit choice. (The older chain launcher, `scripts/launch/run_chain.sh`, uses
-the same Luna routing automatically when you pass no `--llm_config`.)
+Every workflow preparation request must name an LLM profile in
+`llm_config_file`. For a small flow check, copy
+[`default.json`](configs/llm/default.json) into your project as `llm.json`.
+It uses GPT-5.6 Luna for every role, `medium` reasoning and one transport
+attempt per call. For research runs, the recommended
+[`openai-moderate-v1.json`](configs/llm/openai-moderate-v1.json) uses
+`gpt-6-astra` for the three proposer stages and validator, and `gpt-5.6-luna`
+for the other workflow roles, with `medium` reasoning.
 
-**For research runs, we recommend
-[`openai-moderate-v1.json`](configs/llm/openai-moderate-v1.json).** It uses
-`gpt-6-astra` for all three proposer stages and the validator, and
-`gpt-5.6-luna` for the other workflow roles, all with `medium` reasoning.
-
-You can choose a supported model and provider independently for each role:
-allocate stronger models to proposal and validation and lighter models
-elsewhere, then adjust individual roles for your task and budget without
-changing `workflow.py`. Your coding agent's own model is a separate choice. The
-[configuration guide](configs/llm/README.md) shows how to copy a profile into
-your project and select it on each route. Model selection does not set a
-spending limit or guarantee better scores; paper replay keeps its
-[recorded experiment configurations](https://github.com/yuema137/siderius-exp).
+You can choose a supported provider/model independently by role without
+changing the workflow. Model selection does not impose a spending limit or
+guarantee a better result. See the [profile guide](configs/llm/README.md) and
+[supported providers and tested configurations](docs/reference/model-qualification.md).
+Paper replay uses its [recorded experiment configurations](https://github.com/yuema137/siderius-exp).
 
 ### How to tell a run worked
 
-A run that finishes has not necessarily produced a valid model: compare runs
-on the best valid Formal score, and only a scoreable model that passed every
-Blocking Health check in a run declared Scientific counts.
-[Read the result](docs/getting-started/README.md#6-read-the-result) gives the
-full rule and shows where the score and Health verdict appear, on the command
-line and in the browser console.
+A completed run may still have no valid model. First check that its predictions
+are **scoreable**: the declared metric can be computed. Then inspect Health:
+a **Blocking** failure invalidates a candidate; a **Recording** check stores
+evidence without invalidating it. Code validation before training and task
+Health after execution answer different questions.
 
-## Try the browser console (experimental)
-
-The browser console is **experimental** in SIDERIUS 1.1. It is useful for
-seeing every step once on a small example, and it can open, edit and run a
-workflow file, but its screens and settings may change between releases. Use
-the coding-agent route above for your research runs, and check the saved
-`workflow.py` rather than the screen when you need to know exactly what runs.
-
-The console path has two stages, written out command by command, with the
-output to expect, in the
-[console first-hour path](docs/getting-started/README.md#your-first-hour-from-the-example-to-your-own-task):
-
-1. **Run the example.** Install, get the example bundle, create a console
-   workspace with `init --credential-file`, write the example data, register it
-   with `add-task --from-bundle`, start the console with `serve` and open it.
-   Then follow the tabs **Task → Workflow → Run → Monitor**.
-2. **Bring your own task.** Package your task with your coding agent, place it in
-   `siderius_workspace/tasks/<id>/`, register it with `add-task`, restart the
-   console, build a workflow for it and run it.
-
-The console needs a Linux machine with an NVIDIA GPU and bubblewrap; the
-first-hour path lists the [prerequisites](docs/getting-started/README.md#before-you-start)
-and defines its three terms: task, experiment setup and run.
-
-## Try an existing task with siderius-exp
-
-This repository provides the framework. Its companion,
-[`siderius-exp`](https://github.com/yuema137/siderius-exp), provides scientific
-task packages, experiment configurations, launch scripts, and tutorials.
-**Start with the [tutorial guide](https://github.com/yuema137/siderius-exp/blob/main/tutorials/README.md)**
-to learn the full path from editing a task to plotting score versus iteration.
-
-The guide offers four notebook demos: **TESS** (stellar rotation), **TIDMAD**
-(waveform denoising, one band), **Project8** (electron energy from time and
-frequency inputs), and **LIGO** (chirp mass from two detector channels).
-Each quick demo runs three research iterations. These are workflow demos,
-not reproductions of the paper's artifacts or scores.
-
-Follow the [installation and setup guide](https://github.com/yuema137/siderius-exp/blob/main/tutorials/paper/README.md)
-for compatible repository revisions, data, NVIDIA GPU requirements, and API
-keys. Work in your own external project directory: the copied notebook explains
-and saves your task package and experiment settings, then invokes a saved
-script to launch the run. Configurations, scripts, results, and plots stay in
-that project; keep credentials outside both source repositories. The notebooks
-show how to inspect the saved files and adjust iterations, data fractions,
-splits, and time/VRAM budgets before running again. Real runs use GPU resources
-and incur API charges.
-
-<a id="paper"></a>
-
-## Paper and architecture
-
-Read [Beyond a Better Score: Long-Horizon Agentic ML Development and Evaluation Protocol for Physics Time Series](https://arxiv.org/abs/2610.14024).
-The paper studies scientifically valid model development on TIDMAD, TESS,
-Project8 and LIGO, combining composable research capabilities, scientific
-checks and exploration within compute budgets.
-
-### How the pieces fit together
-
-[![Paper Figure 1: SIDERIUS infrastructure and typed capability contracts](docs/assets/paper/figure1.svg)](docs/assets/paper/figure1.svg)
-
-**Figure 1. Infrastructure.** A human scientist, a fixed workflow, or an LLM
-orchestrator can call the same scientific capabilities through typed contracts.
-The caller chooses the calls, assembles their inputs, and owns control and
-history. Each capability owns its reasoning and tools, including executable
-Data Analysis.
-
-[![Paper Figure 2: task specification and multilayer evaluation](docs/assets/paper/figure2.svg)](docs/assets/paper/figure2.svg)
-
-**Figure 2. Evaluation.** The task package separates training objectives,
-validation monitoring, scientific ranking, and supporting evidence.
-Scoreability checks whether the declared metric can be computed; Health
-records applicable model/output checks and follows their configured policy:
-**Blocking** (a failure invalidates the model) or **Recording** (the result is
-only stored). Offline behavioral review adds evidence for scientific
-acceptance without feeding its judgments back into search.
-
-These figures are exported from the [paper on arXiv](https://arxiv.org/abs/2610.14024).
-Their source and export details are recorded in
-[`docs/assets/paper/README.md`](docs/assets/paper/README.md).
+For scientific comparisons, use the best valid **Formal** score: the result
+must be scoreable, pass every applicable Blocking Health check and belong to a
+run declared **Scientific**. Diagnostic demonstrations do not establish this
+standing. [Read the result](docs/getting-started/README.md#6-read-the-result)
+shows where to find the score, Health verdict and run standing.
 
 <a id="quickstart"></a>
 
 ## Check your installation
 
-To check a framework installation without credentials, GPU work or external
-data, use the [synthetic Quickstart](examples/quickstart/README.md). It shows
-how one small task supplies data access, a model contract and an accuracy metric.
-From the checkout you installed above:
+These two synthetic component checks need no credentials, GPU work or external
+data. Run them from the installed checkout:
 
 ```bash
 .venv/bin/python -m pytest \
@@ -330,38 +310,91 @@ From the checkout you installed above:
   tests/unit/examples/test_quickstart_pack.py::test_shipped_manifest_composes_with_the_declared_values -q
 ```
 
-Success: the last line reads `2 passed` and the exit status is 0.
+Expected: `2 passed` and exit status 0. They check that the task composes from
+this checkout with its declared values. They do not qualify provider access,
+CUDA, training or scientific model quality. See the
+[synthetic Quickstart](examples/quickstart/README.md) for the example's scope
+and its existing evidence.
 
-A real run needs a task package, external data, an LLM profile, a folder for
-results and an NVIDIA GPU with CUDA. Preparing a workflow
-(`.venv/bin/python -m tools.candidate_prepare`) is offline: it captures exactly
-what will run so you can review it, but it does not prove that your provider
-account works or that training will succeed. (The older chain launcher,
-`scripts/launch/run_chain.sh`, has its own `--dry-run` preview with the same
-limit.) The [getting-started guide](docs/getting-started/README.md) leads to the
-exact setup and first-run references.
+## Try the browser console (experimental)
+
+The SIDERIUS 1.1 browser console can show, edit and run a saved workflow, but
+its screens and settings may change. Use the coding-agent route for research
+runs and inspect the saved `workflow.py` to see exactly what runs.
+
+The [console first-hour path](docs/getting-started/README.md#your-first-hour-from-the-example-to-your-own-task)
+walks through installing an example bundle, registering a task, starting the
+console and following **Task → Workflow → Run → Monitor**. It also explains
+how to register your own task. The console requires Linux, an NVIDIA GPU and
+bubblewrap.
+
+## Try an existing task with siderius-exp
+
+This repository provides the framework. The companion
+[`siderius-exp`](https://github.com/yuema137/siderius-exp) provides scientific
+task packages, experiments, launch scripts and tutorials.
+
+Start with its [tutorial guide](https://github.com/yuema137/siderius-exp/blob/main/tutorials/README.md):
+TESS (stellar rotation), TIDMAD (waveform denoising), Project8 (electron energy)
+and LIGO (chirp mass). Each quick demo runs three research iterations; these
+are workflow demos, not reproductions of the paper's artifacts or scores.
+Follow its [setup guide](https://github.com/yuema137/siderius-exp/blob/main/tutorials/paper/README.md)
+for compatible revisions, data, GPU requirements and credentials. Tasks,
+configurations and results stay in your external project.
+
+<a id="paper"></a>
+
+## Paper and architecture
+
+Read [Beyond a Better Score: Long-Horizon Agentic ML Development and Evaluation Protocol for Physics Time Series](https://arxiv.org/abs/2610.14024).
+It studies model development on TIDMAD, TESS, Project8 and LIGO, including
+scientific validity and exploration under compute budgets.
+
+### How the pieces fit together
+
+[![Infrastructure and typed capability contracts](docs/assets/paper/figure1.svg)](docs/assets/paper/figure1.svg)
+
+**Figure 1.** A scientist, workflow or LLM orchestrator can call research
+capabilities through typed contracts. The caller assembles inputs and controls
+the research process; each capability owns its reasoning and tools.
+
+[![Task specification and multilayer evaluation](docs/assets/paper/figure2.svg)](docs/assets/paper/figure2.svg)
+
+**Figure 2.** The task package separates training objectives, validation
+monitoring, scientific ranking and supporting evidence. Offline behavioral
+review adds evidence for scientific acceptance without feeding its judgments
+back into search.
+
+[![Valid and non-valid TIDMAD models versus estimated LLM cost](docs/assets/paper/figure3.svg)](docs/assets/paper/figure3.svg)
+
+**Figure 3.** In the paper's TIDMAD comparison, fixed workflows had the lowest
+estimated LLM cost. Orchestration without Data Analysis produced the most valid
+models and the best valid score. This is evidence under those experimental
+conditions, not a guarantee for other tasks. Cost estimates exclude GPU training.
+The [figure sources](docs/assets/paper/README.md) record export details.
+
+![Physics time-series validation R² against S4D references](docs/assets/results/physics.svg)
+
+![Cancer gene identification: best Formal test AUPRC with adaptive test feedback, against TREE references](docs/assets/results/cancer.svg)
+
+These result plots have different evaluation conditions. See
+[comparison data and conditions](docs/assets/results/provenance.md), the
+[SIDERIUS paper](https://arxiv.org/abs/2610.14024) and the
+[TREE paper](https://doi.org/10.1038/s41551-024-01312-5) before interpreting them.
+
+<a id="what-an-experiment-is-made-of"></a>
 
 ## What you choose
 
-Each choice lives in one file in your project folder. Change the file, not the
-framework source.
+Your task defines the scientific question; the workflow or caller defines the
+experiment conducted on it. More search time changes the experiment. Changing
+the metric changes how results are judged. Keep both choices explicit.
 
-| Choice | What it controls | File |
-| --- | --- | --- |
-| Task package | Data meaning and splits, model input/output, training objective, main score and other metrics, Health checks | `task.yaml` and the plugins and declarations it names |
-| Workflow | Which research steps run, what evidence passes between them, advice to each step, the iteration limit and stop conditions of a research loop, tuning rounds per iteration, Trial/Formal settings, training budgets, Health enforcement and result standing (Scientific or Diagnostic) | `workflow.py` |
-| Models | Provider and model for each role | `llm.json` (the LLM profile) |
-| Run settings | Which `workflow.py` and `llm.json` to use, runs folder, preparation and run time limits, GPU devices, network access, folders the run may read, provider key *names* | `reusable-request.json` (the preparation request) |
-| Operations store | Where prepared runs may live and where launch records are kept | `store.json` |
-| Workspace | Where the run records its identity, generated models and results | Created by preparation: one folder per run under your runs folder |
-
-For example, changing the metric changes the task's scientific meaning.
-Giving the same task more search time changes the experiment. Keep both choices
-explicit so recorded results can be interpreted and compared. A workspace
-records the settings that define its results (task, data scope, Health policy
-and workflow) when it starts. To change any of them on purpose, start a fresh
-workspace; resuming an existing one keeps its recorded inputs and refuses a
-changed setting.
+The run workspace stores its bindings, generated models and results.
+Preparation creates one workspace per run; `store.json` configures where
+prepared runs may live and where launch records are kept. Resume checks the
+recorded inputs and refuses incompatible changes. Start a fresh workspace for
+changes to pinned settings; see [workspaces and resume](docs/guides/workspaces-and-resume.md).
 
 ## Find the right part
 
@@ -376,7 +409,7 @@ changed setting.
 | Contribute a change | [Contribution reference](CONTRIBUTING.md), [tests](tests/README.md) |
 
 Repository standards are owned by [CLAUDE.md](CLAUDE.md). Scientific packages,
-campaigns and historical paper evidence are owned by
+campaigns and historical paper evidence belong to
 [siderius-exp](https://github.com/yuema137/siderius-exp), which pins its compatible
 framework revision independently of this repository's latest development head.
 
