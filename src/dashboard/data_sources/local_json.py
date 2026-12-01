@@ -295,10 +295,9 @@ class LocalJsonDataSource(DataSource):
 
         rankable = [e for e in entries if "metric_ranking" not in e]
         unrankable = [e for e in entries if "metric_ranking" in e]
-        # Best-first on the metric's OWN axis: `rank` is 1 for the best value
-        # under either direction, so ordering by it needs no second reading of
-        # `direction` here. Ties share a rank, and Python's sort is stable, so
-        # equal scores keep their discovery order exactly as `reverse=True` did.
+        # Sort best-first using the metric's own axis. Equal scores retain
+        # discovery order because Python's sort is stable; the response ranks
+        # below are consecutive positions.
         scores = [entry["denoising_score"] for entry in rankable]
         rankable.sort(key=lambda entry: order.rank(scores, entry["denoising_score"]))
         for position, entry in enumerate(rankable, start=1):
