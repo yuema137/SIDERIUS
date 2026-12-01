@@ -319,3 +319,106 @@ def test_preflight_reuses_count_and_both_probe_routes_use_owner_sampling(
         gpu._spec(bindings, prepared, "training", state, time.monotonic() + 60, tmp_path)
     assert captured[1].sampling == counted_sampling
     assert source.constructions == 1
+
+
+@pytest.mark.parametrize("inherited", [False, True])
+def test_formal_floor_explains_actual_scope_fit_before_resource_work(
+    tmp_path, monkeypatch, capsys, inherited
+):
+    """#1262: dropping either receipt handoff loses truthful refusal feedback.
+
+    The inherited case has no net batch resolution event; the typed scope-fit
+    receipt still records the winning batch that was actually adjusted.
+    """
+    winner = (
+        {
+            "exp_id": "winning_trial",
+            "denoising_score": 1.0,
+            "params": {
+                "model_config": _Brain().plan([])["model_cfg"],
+                "train_config": {"batch_size": 64, "epochs": 1, "lr": 0.001},
+                "loss_config": {"loss_type": "ce"},
+            },
+        }
+        if inherited
+        else None
+    )
+    prepared, source = _prepare(
+        tmp_path, 12, trial=False, winner=winner, authored_batch=12 if inherited else 32
+    )
+    bindings = source.bindings
+    assert bindings is not None and bindings.trial_allowed
+    assert prepared.trial_config.mode == "formal" and not prepared.plan.is_trial
+    receipt = prepared.execution_provenance.training_batch_fit
+    assert receipt is not None
+    requested = 64 if inherited else 32
+    assert (
+        receipt.requested_batch_size,
+        receipt.resolved_batch_size,
+        receipt.available_samples,
+    ) == (
+        requested,
+        12,
+        12,
+    )
+    if inherited:
+        assert not any(
+            event.field_path == "train_cfg.batch_size"
+            for event in prepared.execution_provenance.events
+        )
+    bindings.agent_input.min_formal_batch_size = 16
+    saved = []
+    # Preserve the production stamping/schema-validation seam before persistence.
+    monkeypatch.setattr(bindings.sandbox, "save_record", saved.append, raising=False)
+    execution = import_module("nodes.ml_hyperparameter_tune_agent.execution")
+
+    def forbidden(**kwargs):
+        pytest.fail("a floor-rejected attempt reached resource preflight")
+
+    monkeypatch.setattr(execution, "run_production_preflight", forbidden)
+    capsys.readouterr()
+    with bind_task_data_path(source):
+        outcome = execution.run_admission_preflight(
+            bindings,
+            prepared,
+            AttemptIdentity(round_index=1, attempt_in_round=1, is_formal_round=True),
+            AttemptStage("guardrails"),
+            formal_trial_winner=winner,
+            physical_rejections_buffer=[],
+        )
+    assert outcome.signal.value == "next_attempt"
+    assert source.constructions == 1
+    assert len(saved) == 1
+    record = saved[0]
+    assert record["status"] == "skipped_time_risk"
+    assert record["memory"]["verification_stage"] == "guardrail"
+    assert record["attempt_role"] == "formal" and record["is_trial"] is False
+    expected = (
+        "formal batch_size 12 below min_formal_batch_size 16 "
+        "(§5 launch-overhead pathology — V18 incident shape); "
+        f"training scope batch_size clamped from {requested} to 12 for 12 available samples"
+    )
+    assert capsys.readouterr().out == f"  [Guardrails §5] SKIPPED: {expected}\n"
+    assert record["memory"]["conclusion"] == "Skipped by §5 guardrails: " + expected
+    assert prepared.execution_provenance.training_batch_fit is receipt
+    assert record["params"]["training_batch_fit"] == receipt.model_dump()
+
+
+@pytest.mark.parametrize("rows,drop_last", [(32, True), (12, False)])
+def test_unadjusted_formal_floor_keeps_original_diagnostic(tmp_path, rows, drop_last):
+    """#1262: fitting/tail-retaining plans must never invent a scope clamp."""
+    from nodes.ml_hyperparameter_tune_agent.runtime import _evaluate_step_guardrails
+
+    prepared, _ = _prepare(tmp_path, rows, drop_last=drop_last)
+    assert prepared.execution_provenance.training_batch_fit is None
+    assert _evaluate_step_guardrails(
+        n_steps=1,
+        batch_size=prepared.plan.train_cfg["batch_size"],
+        is_formal=True,
+        max_steps_per_attempt=None,
+        min_formal_batch_size=64,
+        allow_extreme_steps=False,
+    ) == [
+        "formal batch_size 32 below min_formal_batch_size 64 "
+        "(§5 launch-overhead pathology — V18 incident shape)"
+    ]
