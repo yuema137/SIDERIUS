@@ -47,6 +47,10 @@ try {
   // One configured task is chosen automatically; it has no setup yet.
   await page.locator('#editor-status').filter({hasText: 'This task has no experiment setup yet'}).waitFor();
   assert.equal(await page.locator('#editor-project option').count(), 0);
+  assert.equal(await page.locator('#editor-project').isHidden(), true, 'An accepted empty list hides the setup selector');
+  assert.equal(await page.locator('#editor-project').isDisabled(), true);
+  assert.equal(await page.locator('#setup-new').isVisible(), true);
+  assert.equal(await page.locator('#setup-new').isEnabled(), true);
   assert.equal(await page.locator('label[for="editor-project"]').textContent(), 'Experiment setup');
 
   // New setup…: templates and Blank; a label is required.
@@ -67,6 +71,7 @@ try {
   await page.locator('#setup-new-create').click();
   await waitUntil(async () => !(await dialog.evaluate(element => element.open)));
   await page.locator('#editor-status').filter({hasText: 'Opened '}).waitFor();
+  assert.equal(await page.locator('#editor-project').isVisible(), true, 'The first real setup restores the selector');
   assert.equal(await page.locator('#editor-project').inputValue(), 'my-loop');
   assert.equal(await page.locator('#editor-project option:checked').textContent(), 'My loop');
   assert.deepEqual(posts, ['/api/tasks/synthetic/setups']);
@@ -184,6 +189,7 @@ try {
   assert.match(confirms[0], /Discard pending edits and open another experiment setup/);
   assert.equal(await page.locator('#editor-project').inputValue(), 'blank-one');
   assert.deepEqual(await page.locator('#editor-project option').allTextContents(), ['My loop', 'Blank one (unsaved edits)']);
+  assert.equal(await page.locator('#editor-project').isVisible(), true, 'A retained setup with unsaved edits stays visible');
   assert.equal(await page.locator('#editor-project optgroup').count(), 0, 'The kept setup stays in its task group');
   assert.equal(await page.evaluate(() => window.experimentSetups.current?.taskId), 'synthetic');
   assert.match(await page.locator('#editor-source').inputValue(), /unsaved blank edit/);

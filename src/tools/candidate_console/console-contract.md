@@ -1129,8 +1129,11 @@ browser selection state only; no run payload or scientific identity changes. Pen
 are dropped only after "Discard pending edits and open another experiment setup?" (if
 declined, the open setup stays in its own group and task, labelled "<label> (unsaved
 edits)", and `experimentSetups.current` still names it). A task change clears the old
-task's list before the new one loads. `useSetups` returns the list it shows. An empty list says
-"This task has no experiment setup yet. Create one with New setup…."; a failed read shows
+task's list before the new one loads. `useSetups` returns the list it shows. An accepted
+empty final list hides the setup selector and says "This task has no experiment setup yet.
+Create one with New setup…."; New setup remains available. A nonempty final list restores
+the selector, including legacy workflows and setups retained after declining to discard
+unsaved edits. A failed read shows
 `#setup-state` and `#setup-retry`.
 
 **New setup…** (`#setup-new`) opens `#setup-new-dialog`: radio cards for every
