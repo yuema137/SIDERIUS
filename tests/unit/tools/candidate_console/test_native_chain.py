@@ -315,7 +315,9 @@ def test_fresh_review_and_launch_share_digest_then_dispatch_once(
         expected_request_digest=result["request_digest"],
     )
     if tamper:
-        Path(choice.request.capture_path).write_text("changed after review")
+        # Keep the JSON/model valid so only the byte digest detects this mutation.
+        capture_path = Path(choice.request.capture_path)
+        capture_path.write_bytes(capture_path.read_bytes() + b"\n")
     launched = api.post("/api/native-chain/launch", json=payload)
     if tamper:
         assert launched.status_code == 409
