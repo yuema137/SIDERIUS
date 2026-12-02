@@ -1,11 +1,15 @@
 """Console recovery ordering, host policy and HTTP reachability for native chains."""
 
+import hashlib
+import platform
 from pathlib import Path
 from uuid import uuid4
 
 import pytest
 from pydantic import ValidationError
 
+from core.hardware_models import GpuRuntimeFacts, HardwareContext
+from core.runtime_control.watchdog_profile import ResolvedWatchdogSettings
 from tests.unit.tools.candidate_console.test_http import client
 from tests.unit.tools.candidate_operations.test_native_chain import chain
 from tools.candidate_console import CandidateConsole
@@ -16,9 +20,22 @@ from tools.candidate_console.native_chain_models import (
     NativeChainLaunchSelection,
 )
 from tools.candidate_operations import operation_request_digest
-from tools.candidate_operations.models import OperationFailure
+from tools.candidate_operations.models import OperationFailure, OperationRecord
+from tools.native_chain.models import (
+    NativeChainCapture,
+    NativeChainDeclaration,
+    NativeChainRunBinding,
+)
+from tools.native_chain.review import export_argv
+from tools.setup_review.composition_models import CompositionResult, TaskCompositionSummary
+from tools.setup_review.environment_models import EnvironmentPreviewReport
+from tools.setup_review.inspection import inspect_parsed_declaration
+from tools.setup_review.models import SetupDeclarationReport, SetupReviewRequest
+from tools.setup_review.semantic_models import SavedTaskCheckSnapshot
+from tools.setup_review.task_settings_models import TaskSettingsSummary
 from tools.workflow_authoring.models import Project
 from tools.workflow_preview.models import FileObservation
+from workflows.reviewed_launch_binding import InstallationPin, LaunchInputBinding
 
 
 def native_config(config, record, *, choices=True):
@@ -92,22 +109,179 @@ def test_recovery_after_removed_choice_inputs_and_credentials(chain, console_con
     assert tokens.json()["scope"] == "chain_cumulative"
 
 
+def synthetic_task_snapshot(
+    declaration: SetupDeclarationReport, manifest: Path
+) -> SavedTaskCheckSnapshot:
+    """Schema-complete unit facts; the isolated admission does not compose a task."""
+    return SavedTaskCheckSnapshot(
+        schema_version="siderius.task-composition-check/v1",
+        declaration=declaration,
+        result=CompositionResult(
+            request_sha256=hashlib.sha256(
+                declaration.request.model_dump_json().encode()
+            ).hexdigest(),
+            manifest_sha256=hashlib.sha256(manifest.read_bytes()).hexdigest(),
+            outcome="passed",
+            planner_strategy_identity={},
+            task=TaskCompositionSummary(
+                semantic_fingerprint=hashlib.sha256(b"synthetic-unit-task").hexdigest(),
+                task_data_path_id="synthetic-unit",
+                task_config={"description": "Synthetic unit facts; no task composition executed"},
+                dataset_profile={},
+                primary_metric={},
+                secondary_metrics=[],
+                parameter_rules={},
+                inference_preflight={},
+                source_paths={},
+                plugins=[],
+                code_package_identity=None,
+                prompt_renderer_identity=None,
+                preflight_estimator_identity={},
+                data_analysis_identity=None,
+                task_health_declaration="disabled",
+            ),
+            task_settings=TaskSettingsSummary(
+                resolved_data_scope=[0],
+                scope_is_partial=False,
+                analysis_enabled=False,
+                llm_routes=declaration.llm_routes,
+                formal_policy="passed",
+                health_gate_enabled=False,
+                health_config=None,
+                health_config_sha256=None,
+                unresolved=("Synthetic unit facts; no task composition executed",),
+            ),
+        ),
+        limitations=("Synthetic unit-only evidence; full admission review is isolated",),
+    )
+
+
+def write_valid_capture(record: OperationRecord) -> str:
+    """Pin actual capture bytes without mocking the launch reader or its validation."""
+    target = Path(record.submission.request.capture_path)
+    root = target.parent
+    manifest = root / "synthetic-task.yaml"
+    manifest.write_text("Synthetic unit declaration; not a runnable composition\n")
+    data = root / "native-data"
+    data.mkdir()
+    admission = record.native_chain_admission
+    assert admission is not None and record.runtime.revision is not None
+    declaration = NativeChainDeclaration(
+        working_directory=Path(record.runtime.source),
+        run=NativeChainRunBinding(
+            workspace=Path(admission.workspace),
+            run_name=admission.run_name,
+            final_iteration=admission.final_iteration,
+        ),
+        chain_args=(
+            "--task_composition",
+            str(manifest),
+            "--data_dir",
+            str(data),
+            "--is_pseudo_llm",
+            "--is_pseudo_training",
+        ),
+    )
+    source = root / "declaration.json"
+    source.write_text(declaration.model_dump_json())
+    source_text = source.read_text()
+    argv = export_argv(declaration, 1, record.submission.request.input_max_bytes)
+    request = SetupReviewRequest(working_directory=record.runtime.source, argv=list(argv))
+    inspected, _ = inspect_parsed_declaration(request, root / "declaration-preview")
+    snapshot = synthetic_task_snapshot(inspected, manifest)
+    saved = root / "synthetic-task-check.json"
+    saved.write_text(snapshot.model_dump_json())
+    environment = EnvironmentPreviewReport(
+        source_report=str(saved),
+        source_sha256=hashlib.sha256(saved.read_bytes()).hexdigest(),
+        input_max_bytes=record.submission.request.input_max_bytes,
+        output=str(root / "environment-preview"),
+        saved_task_check=snapshot,
+        current_declaration=inspected,
+        environment_check_requested=False,
+        credentials=[],
+        gpu_runtime=GpuRuntimeFacts(
+            installed_backend="none",
+            runtime_version=None,
+            implemented_accounting_adapter=None,
+            limitations=("Synthetic CPU observation; no hardware qualification",),
+            hardware=HardwareContext(
+                device_name="CPU",
+                total_memory_bytes=0,
+                compute_capability=(0, 0),
+                multiprocessor_count=0,
+                torch_version="synthetic-unit",
+                hostname="synthetic-unit",
+                device_available=False,
+                discovered_at="2026-11-27T00:00:00Z",
+                cuda_visible_devices=None,
+            ),
+        ),
+        aggregate_gpu_ceiling=None,
+        aggregate_gpu_ceiling_gib=None,
+        per_candidate_usable_cap_bytes=None,
+        watchdog=ResolvedWatchdogSettings(
+            enabled=False, safety_factor=None, floor_seconds=0, provenance="synthetic-unit"
+        ),
+        dataset_directory=str(data),
+        launch_settings={},
+        limitations=snapshot.limitations,
+        launch_binding=LaunchInputBinding(
+            installation=InstallationPin(
+                source_root=record.runtime.source,
+                source_head=record.runtime.revision,
+                interpreter=record.runtime.executable,
+                prefix=record.runtime.environment,
+                python_version=platform.python_version(),
+            ),
+            files=(),
+            file_max_bytes=record.submission.request.input_max_bytes,
+        ),
+    )
+    capture = NativeChainCapture(
+        declaration=declaration,
+        source_text=source_text,
+        source_path=source,
+        source_sha256=hashlib.sha256(source.read_bytes()).hexdigest(),
+        declaration_sha256=hashlib.sha256(declaration.model_dump_json().encode()).hexdigest(),
+        shell_argv=declaration.shell_arguments(),
+        iteration_one_argv=argv,
+        environment=environment,
+        input_files=(),
+    )
+    target.write_text(capture.model_dump_json())
+    return hashlib.sha256(target.read_bytes()).hexdigest()
+
+
+@pytest.mark.parametrize("tamper", [False, True], ids=["valid-capture", "changed-capture"])
 def test_fresh_review_and_launch_share_digest_then_dispatch_once(
-    chain, console_config, monkeypatch
+    chain, console_config, monkeypatch, tamper
 ):
     """Removing the HTTP→service→owner hop or UUID recovery causes these assertions to fail."""
     record, _ = chain
+    capture_sha256 = write_valid_capture(record)
+    credentials = Path(record.submission.request.capture_path).with_name("native-credentials.json")
+    credentials.write_text('{"CUDA_VISIBLE_DEVICES":"configured-unreviewed-selector"}')
+    credentials.chmod(0o600)
     config = native_config(console_config, record)
     config = config.model_copy(
         update={
+            "credential_file": str(credentials),
             "operation_store": record.config.model_copy(
                 update={"state_root": str(Path(record.config.state_root).with_name("fresh-state"))}
-            )
+            ),
         }
     )
     choice = config.native_chain_choices[0]
     choice = choice.model_copy(
-        update={"request": choice.request.model_copy(update={"environment_names": ()})}
+        update={
+            "request": choice.request.model_copy(
+                update={
+                    "environment_names": ("CUDA_VISIBLE_DEVICES",),
+                    "capture_sha256": capture_sha256,
+                }
+            )
+        }
     )
     config = config.model_copy(update={"native_chain_choices": (choice,)})
     reviewed = []
@@ -118,6 +292,7 @@ def test_fresh_review_and_launch_share_digest_then_dispatch_once(
             update={
                 "request_digest": operation_request_digest(submission),
                 "required_environment_names": (),
+                "capture_sha256": submission.request.capture_sha256,
             }
         )
 
@@ -139,9 +314,26 @@ def test_fresh_review_and_launch_share_digest_then_dispatch_once(
         operation_id=str(uuid4()),
         expected_request_digest=result["request_digest"],
     )
-    assert api.post("/api/native-chain/launch", json=payload).json()["observation"] == "starting"
-    assert api.post("/api/native-chain/launch", json=payload).json()["observation"] == "existing"
+    if tamper:
+        Path(choice.request.capture_path).write_text("changed after review")
+    launched = api.post("/api/native-chain/launch", json=payload)
+    if tamper:
+        assert launched.status_code == 409
+        assert launched.json() == {
+            "error": {"code": "capture", "message": "native operation could not be verified"}
+        }
+        assert not spawned
+        assert not (
+            Path(config.operation_store.state_root) / "operations" / payload["operation_id"]
+        ).exists()
+        return
+    assert launched.status_code == 202, launched.text
+    assert launched.json()["observation"] == "starting"
+    recovered = api.post("/api/native-chain/launch", json=payload)
+    assert recovered.status_code == 202, recovered.text
+    assert recovered.json()["observation"] == "existing"
     assert len(spawned) == 1
+    assert "CUDA_VISIBLE_DEVICES" not in spawned[0][1]
     assert all(s.request == choice.request for s in reviewed)
     stale = {**payload, "operation_id": str(uuid4()), "expected_request_digest": "0" * 64}
     count = len(reviewed)
