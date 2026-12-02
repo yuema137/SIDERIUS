@@ -18,8 +18,54 @@ from tests.browser.fixture_metadata import emit_metadata
 from tests.unit.tools.candidate_console.conftest import console_config
 from tests.unit.tools.candidate_console.test_settings_page import workspace
 from tests.unit.tools.candidate_prepare.conftest import selection
+from tools.candidate_console import ConsoleConfig
 from tools.candidate_console.app import create_app
 from tools.candidate_console.config import load_console
+from tools.workflow_authoring.models import Project
+from tools.workflow_authoring.templates import template_document
+from workflows.definition import ReusableTaskReferences, render_workflow_source
+
+
+def metric_bindings(config: ConsoleConfig, root: Path) -> ConsoleConfig:
+    """Real A/B-bound projects and a legacy source matching neither task's refs."""
+    other_data = root / "data" / "other"
+    other_data.mkdir()
+    first = config.tasks[0]
+    second = first.model_copy(
+        update={"task_id": "other", "label": "Other task", "data_root": str(other_data)}
+    )
+    projects = []
+    for name, data in (
+        ("bound-a", first.data_root),
+        ("bound-b", second.data_root),
+        ("legacy", str(root / "unconfigured-data")),
+    ):
+        folder = root / name
+        folder.mkdir(mode=0o700)
+        recovery = folder / ".recovery"
+        recovery.mkdir(mode=0o700)
+        shape = template_document("single-loop-with-advice")
+        document = shape.model_copy(
+            update={
+                "definition": shape.definition.model_copy(
+                    update={
+                        "task": ReusableTaskReferences(manifest=first.task_manifest, data_root=data)
+                    }
+                )
+            }
+        )
+        source = folder / "workflow.py"
+        source.write_text(render_workflow_source(document))
+        source.chmod(0o600)
+        projects.append(
+            Project(
+                project_id=name,
+                project_root=folder,
+                source_file=source,
+                recovery_directory=recovery,
+            )
+        )
+    return config.model_copy(update={"tasks": (first, second), "editor_projects": tuple(projects)})
 
 
 def error_projections() -> None:
@@ -79,6 +125,8 @@ def main() -> None:
         path.write_text(json.dumps(document))
         resolved = load_console(str(path))
         config = resolved.config
+        if "--metric-binding" in sys.argv:
+            config = metric_bindings(config, root)
         emit_metadata(
             {
                 "origin": config.browser_origin,

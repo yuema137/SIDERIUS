@@ -16,7 +16,8 @@ import {showAllConsoleSections} from './console_view_flags.mjs';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 for (const name of ['EDITOR_PYTHON', 'CONSOLE_PLAYWRIGHT_MODULE', 'CONSOLE_BROWSER_EXECUTABLE', 'CONSOLE_EVIDENCE_DIR']) assert.ok(process.env[name], `Set ${name}`);
 const evidence = process.env.CONSOLE_EVIDENCE_DIR; await mkdir(evidence, {recursive: true});
-const server = spawn(process.env.EDITOR_PYTHON, ['-m', 'tests.browser.setups_fixture'], {cwd: root, stdio: ['ignore', 'pipe', 'pipe']});
+const metricBinding = process.argv.includes('--metric-binding');
+const server = spawn(process.env.EDITOR_PYTHON, ['-m', 'tests.browser.setups_fixture', ...(metricBinding ? ['--metric-binding'] : [])], {cwd: root, stdio: ['ignore', 'pipe', 'pipe']});
 let errors = ''; server.stderr.on('data', chunk => {errors += chunk;});
 let browser;
 async function waitUntil(predicate, timeout = 20000) {
@@ -43,12 +44,19 @@ try {
   for (let attempt = 0; attempt < 50; attempt++) { try { await page.goto(metadata.origin + '/#workflow'); break; } catch { await page.waitForTimeout(200); } }
   await page.locator('#token').fill(metadata.token); await page.locator('#access-form button').click();
   await page.locator('#access-status').filter({hasText: 'Connected.'}).waitFor();
+  if (metricBinding) {
+    await metricBindingWitness(page, summary, metadata);
+    assert.deepEqual(faults, []);
+    console.log('PASS metric assistance: real legacy, same-task binding refresh, retained other task, late summary, manual/draft preservation, reconnect');
+  } else {
 
   // One configured task is chosen automatically; it has no setup yet.
   await page.locator('#editor-status').filter({hasText: 'This task has no experiment setup yet'}).waitFor();
   assert.equal(await page.locator('#editor-project option').count(), 0);
   assert.equal(await page.locator('#editor-project').isHidden(), true, 'An accepted empty list hides the setup selector');
   assert.equal(await page.locator('#editor-project').isDisabled(), true);
+  assert.equal(await page.evaluate(() => window.consoleTaskSummary.mainMetricId), null, 'No open setup supplies no metric assistance');
+  assert.equal(await page.locator('#task-metric-ids option').count(), 0);
   assert.equal(await page.locator('#setup-new').isVisible(), true);
   assert.equal(await page.locator('#setup-new').isEnabled(), true);
   assert.equal(await page.locator('label[for="editor-project"]').textContent(), 'Experiment setup');
@@ -256,7 +264,92 @@ try {
   assert.equal(await page.locator('#editor-project option').count(), 2, 'Existing setups stay listed');
   assert.deepEqual(faults, []);
   console.log('PASS experiment setups: task-scoped list, template and blank creation, reload remembers creation and selection, save then Run with the task fixed, pending-edit confirm, drift banner, 409 and 403 refusals, creation off');
+  }
 } finally {
   await browser?.close();
   server.kill();
+}
+
+async function metricBindingWitness(page, summary, metadata) {
+  const ids = () => page.locator('#task-metric-ids option').evaluateAll(options => options.map(option => option.value));
+  const main = () => page.evaluate(() => window.consoleTaskSummary.mainMetricId);
+  const metric = page.locator('#editor-loop-stop-metric-id');
+  const add = () => page.locator('#editor-loop-add-metric-threshold').click();
+  async function open(id) {
+    const accept = dialog => void dialog.accept();
+    page.once('dialog', accept);
+    await page.locator('#editor-project').selectOption(id);
+    await page.locator('#editor-status').filter({hasText: `Opened ${id}`}).waitFor();
+    page.removeListener('dialog', accept);
+  }
+  await waitUntil(() => page.evaluate(() => window.consoleTask.state === 'ready'));
+  await page.evaluate(() => window.consoleTask.select('synthetic'));
+  await page.locator('nav a[href="#workflow"]').click();
+  await page.locator('#editor-status').filter({hasText: 'Opened bound-a'}).waitFor();
+  await waitUntil(async () => await main() === 'accuracy');
+  assert.deepEqual(await ids(), ['accuracy', 'loss']);
+  await add(); assert.equal(await metric.inputValue(), 'accuracy');
+
+  // These real routes establish ownership; no binding labels are mocked.
+  const bindings = await page.evaluate(async () => Promise.all(['synthetic', 'other'].map(id =>
+    window.consoleSession.request(`tasks/${id}/setups`))));
+  assert.deepEqual(bindings.map(view => view.setups.map(setup => setup.setup_id)), [['bound-a'], ['bound-b']]);
+  let reads = 0;
+  page.on('request', request => { if (new URL(request.url()).pathname.endsWith('/summary')) reads++; });
+  await open('legacy');
+  assert.equal(await page.evaluate(() => window.experimentSetups.current.group), 'other');
+  assert.equal(await main(), null);
+  assert.deepEqual(await ids(), [], 'Binding change clears the existing selected summary suggestions');
+  await add(); assert.equal(await metric.inputValue(), '');
+  await metric.fill(' custom_score');
+  await page.evaluate(() => window.experimentSetups.load(null, true));
+  assert.equal(await metric.inputValue(), ' custom_score', 'Binding refresh preserves an invalid manual draft');
+  await metric.fill('custom_score');
+  await page.evaluate(() => window.experimentSetups.load(null, true));
+  assert.equal(await metric.inputValue(), 'custom_score');
+  await open('bound-a');
+  assert.deepEqual(await ids(), ['accuracy', 'loss'], 'Same-summary binding change republishes the datalist');
+  assert.equal(reads, 0, 'Setup changes and refreshes issue no extra summary reads');
+  await add(); assert.equal(await metric.inputValue(), 'accuracy');
+
+  await page.route('**/api/tasks/other/summary**', route => route.fulfill({json: {...summary, task_id: 'other', label: 'Other task'}}));
+  page.once('dialog', dialog => void dialog.accept());
+  await page.evaluate(() => window.consoleTask.select('other'));
+  await page.locator('#editor-status').filter({hasText: 'Opened bound-b'}).waitFor();
+  await add(); await metric.fill('custom_b');
+  page.once('dialog', dialog => void dialog.dismiss());
+  await page.evaluate(() => window.consoleTask.select('synthetic'));
+  await waitUntil(() => page.evaluate(() => window.experimentSetups.current?.taskId === 'other' && window.consoleTask.selectedId === 'synthetic'));
+  assert.equal(await main(), null); assert.deepEqual(await ids(), []);
+  assert.equal(await metric.inputValue(), 'custom_b', 'Declined task switch preserves the actual B condition');
+  await metric.fill(' custom_b');
+  await page.evaluate(() => window.experimentSetups.load(null, true));
+  assert.equal(await metric.inputValue(), ' custom_b');
+
+  // Hold a real refresh response, change binding, create an empty condition, then deliver
+  // ready A facts. Neither the unbound datalist nor the already-created value may change.
+  await open('legacy');
+  let release, arrived;
+  const pending = new Promise(done => { arrived = done; });
+  const held = new Promise(done => { release = done; });
+  await page.route('**/api/tasks/synthetic/summary**', async route => {
+    arrived(); await held;
+    await route.fulfill({json: {...summary, package: {...summary.package, description: 'Late metric summary'}}});
+  });
+  await page.evaluate(() => document.getElementById('task-refresh').click());
+  await pending;
+  await add(); assert.equal(await metric.inputValue(), '');
+  const completed = page.waitForResponse(response => response.url().includes('/tasks/synthetic/summary'));
+  release(); await completed;
+  await page.locator('.task-description').filter({hasText: 'Late metric summary'}).waitFor({state: 'attached'});
+  assert.equal(await main(), null); assert.deepEqual(await ids(), []);
+  assert.equal(await metric.inputValue(), '', 'Late summary never fills an existing empty condition');
+  await metric.fill('custom_score');
+  await page.locator('#access-disconnect').click();
+  assert.equal(await main(), null); assert.deepEqual(await ids(), []);
+  assert.equal(await metric.inputValue(), 'custom_score');
+  await page.locator('#token').fill(metadata.token); await page.locator('#access-form button').click();
+  await page.locator('#access-status').filter({hasText: 'Connected.'}).waitFor();
+  assert.equal(await metric.inputValue(), 'custom_score');
+  assert.equal(await main(), null); assert.deepEqual(await ids(), []);
 }
