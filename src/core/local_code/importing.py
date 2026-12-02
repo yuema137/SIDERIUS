@@ -79,6 +79,8 @@ class _FiniteImporter(importlib.abc.MetaPathFinder, importlib.abc.Loader):
 
 
 # Content namespace -> package roots in first-load order (guarded by _LOCK).
+# Intentionally retain allocations for the process lifetime, even after failed
+# imports, to keep ordinals stable: one path per distinct root for each digest.
 _ROOTS: dict[str, list[Path]] = {}
 
 

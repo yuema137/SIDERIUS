@@ -171,9 +171,33 @@ collisions between unrelated plugin files:
 With the optional [package declaration](../../reference/task-composition.md),
 selected file consumers share a finite namespace across families. Relative
 imports execute only declared captured members, so helper-defined classes have
-one identity within a package. The namespace name is derived from the package
-content digest, not its checkout path. Directory-roster rules remain unchanged; this
-does not add recursive model/loss discovery. See the
+one identity within a package root. Semantic package identity includes declared
+member names and content hashes, excluding the root path and runtime module name.
+
+`core.local_code.importing._namespace` derives the canonical namespace
+`_siderius_task_<package digest>` from that content identity. Within one
+interpreter, the first root allocated for a digest receives the unsuffixed name.
+Further roots with identical content receive ordinal suffixes (`_1`, `_2`, ...)
+in first-load allocation order; acquiring the same root again for that digest
+reuses its namespace. Relocated equal-content packages therefore retain equal
+semantic identity while their loaded modules and classes are distinct and each
+module's `__file__` refers to its own root.
+
+Allocation precedes import execution and family admission. `_ROOTS` intentionally
+retains each allocation for the process lifetime, even when import or admission
+fails and `_transaction` rolls back modules and parent attributes. It retains
+one path per distinct root for each digest; failed acquisitions still reserve
+their ordinals.
+
+The suffix is process-local and absent from the semantic digest and inherited
+package transport. A newly spawned child bootstrapping only one inherited
+package allocates the canonical unsuffixed name. Objects pickled from a suffixed
+copy cannot be unpickled by such a child, because their module name is absent
+there. Equal semantic identity alone does not guarantee matching runtime module
+names across processes.
+
+Directory-roster rules remain unchanged; this does not add recursive model/loss
+discovery. See the
 [loading/transport owner](../../../src/core/local_code/README.md).
 
 ## Identity and provenance
