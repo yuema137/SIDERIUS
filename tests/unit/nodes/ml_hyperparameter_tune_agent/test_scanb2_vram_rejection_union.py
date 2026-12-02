@@ -35,6 +35,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from agent.schemas.execution_provenance import ExecutionProvenance
 from agent.schemas.hyperparam_tuning import HyperparamTuningInput, PhysicalRejection
 from agent.schemas.ordering import ResolvedOrdering
 from agent.skills.evaluate_vram_skill.preflight_worker_main import _bounded_rich_fields
@@ -43,7 +44,9 @@ from nodes.ml_hyperparameter_tune_agent.contracts import (
     AdmissionOutcome,
     AttemptIdentity,
     AttemptStage,
+    PreparedAttempt,
 )
+from nodes.ml_hyperparameter_tune_agent.scope_acquisition import AttemptScopes
 from tests.helpers.run_seed import TEST_RUN_SEED
 
 # The node package rebinds ``sys.modules[...]`` to its main module (see the
@@ -196,7 +199,7 @@ def _drive_admission(monkeypatch, payload: dict):
         trial_vram_budget=11.5,
         workspace="/tmp/scanb2-unused",
     )
-    prepared = SimpleNamespace(
+    prepared = PreparedAttempt(
         ordering=ResolvedOrdering(resolved_strategy="shuffle", resolution_source="default"),
         active_params={
             "model_type": "punet",
@@ -219,7 +222,18 @@ def _drive_admission(monkeypatch, payload: dict):
             seed_context=SeedContext(run_seed=0),
             train_portion=None,
         ),
-        task_scopes=None,
+        eval_sample_set=None,
+        task_scopes=AttemptScopes(),
+        train_psd_segments=None,
+        eval_psd_segments=None,
+        planned_trial_strategy=None,
+        planned_eval_strategy=None,
+        strategy_normalization_reason=None,
+        cfg_trial_portion=None,
+        cfg_train_portion=None,
+        cfg_eval_portion=None,
+        _planned_portions=None,
+        execution_provenance=ExecutionProvenance(),
         expected_custom_loss_snapshot=None,
         resolved_training_rows=None,
     )
