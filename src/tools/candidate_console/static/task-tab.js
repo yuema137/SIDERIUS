@@ -105,6 +105,8 @@
   const active = () => session.connected && ['task', 'workflow'].includes(window.consoleNavigation?.view);
   // Metric ids the task declares (main score first) for the loop's metric-threshold field.
   function metricIds() {
+    const setup = window.experimentSetups?.current;
+    if (!session.connected || setup?.group !== 'task' || !setup.taskId || setup.taskId !== selection.selectedId) return [];
     const pkg = summary?.state === 'ready' && summary.task_id === selection.selectedId ? summary.package : null;
     return pkg ? [pkg.main_score.metric_id, ...pkg.observational_metrics.map(metric => metric.metric_id)] : [];
   }
@@ -334,6 +336,7 @@
   window.consoleTaskSummary = Object.freeze({get mainMetricId() { return metricIds()[0] || null; }});
   window.addEventListener('console-task', sync);
   window.addEventListener('console-view', sync);
+  window.addEventListener('experiment-setup', publishMetrics);
   session.subscribe(sync);
   sync();
 })();

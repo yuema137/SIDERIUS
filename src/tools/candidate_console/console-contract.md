@@ -1192,10 +1192,17 @@ without manual Refresh. Existing server attribution/filtering remains authoritat
 
 **Metric threshold prefill (F11):** `task-tab.js` also reads the selected task's summary
 on Workflow entry and fills `<datalist id="task-metric-ids">` with the declared metric
-ids (main score first, then observational metrics) when the summary is `ready`
-(`window.consoleTaskSummary.mainMetricId`). A newly added metric-threshold stop starts with
+ids (main score first, then observational metrics) only while connected, the summary is
+`ready` for the selected task, and `experimentSetups.current` identifies the actual open
+editor setup as task-owned (`group='task'`) with that same `taskId`.
+The shared eligibility check also owns `window.consoleTaskSummary.mainMetricId`.
+Binding changes republish suggestions from the existing summary without another summary
+request. Legacy/unbound, unknown and mismatched setup bindings supply no task metrics.
+A newly added metric-threshold stop starts with
 that main score id (no draft, since it is a valid value) and its `#editor-loop-stop-metric-id`
-field suggests the datalist; without a ready summary it starts empty as before.
+field suggests the datalist; without eligible assistance it starts empty. Publishing
+assistance never changes existing stored conditions or manual/draft field values;
+a late ready summary leaves an already-created empty metric field empty.
 
 ## Optional ordinary-file Editor
 
