@@ -135,7 +135,8 @@ class TestTheV20Replay:
             _FORMAL,
         )
         assert decision.kind == "REJECT"
-        assert any("20.13 GB exceeds budget 12.00 GB" in r for r in decision.reasons)
+        # Legacy *_gb fields carry binary GiB without numerical conversion.
+        assert decision.reasons == ("measured peak VRAM 20.13 GiB exceeds budget 12.00 GiB",)
 
     def test_the_same_number_as_a_FORECAST_would_only_have_advised(self, policy):
         """And this is why V20 proceeded.
